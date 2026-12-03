@@ -31,8 +31,15 @@
 </p>
 
 <p align="center">
-  <img src="./logo/mockup-dark.png">
+  <img src="./img/mockup.png">
 </p>
+
+
+
+| Unknown Byte Search |
+|:---:|
+| <img src="./img/find.png" width="200"> |
+
 
 
 
