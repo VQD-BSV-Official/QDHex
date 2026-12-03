@@ -3,7 +3,7 @@
 > This software was built by me, at no cost and without outside support. Please respect the effort behind it.
 > **Do not copy the code and pass it off as your own**, e.g. by replacing **Author & Developed by: Vu Quang Dai** with your name. It is open source and you may modify it, but credit is required.
 
-- ✍️ ~99% hand-written; the remaining ~1% used AI only to simplify the code
+- ✍️ ~70% hand-written; the remaining ~30% used AI only to simplify the code
 - ⏱️ Many mistakes and countless hours went into getting it right
 - 🎯 Planned to continue up to **v2.0.0**, then stop (limited funding, research is time-consuming)
 
@@ -29,6 +29,12 @@
   <img src="./logo/QDHex-No.png" width="79">
   <img src="./logo/QDHex2-No.png" width="79">
 </p>
+
+<p align="center">
+  <img src="./logo/mockup-dark.png">
+</p>
+
+
 
 ```
 QDHex-Editor/
