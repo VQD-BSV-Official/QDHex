@@ -53,22 +53,22 @@ QDHex/
 ├── icons/                     # UI icons
 ├── logo/                      # Project logos
 │
-└── src/                       # Main source code
+└── src/                     
     ├── main.rs                # Entry point, window initialization, and load_icon
     ├── app.rs                 # App struct and tab management (add/close/save_as/save_all)
     ├── util.rs                # Utilities: read/write, number parsing, encoding, inspect
     │
-    ├── model/                 # Data and business logic (no UI rendering)
+    ├── model/      
     │   ├── mod.rs             # Re-exports Tab, Op, Pat, etc. for concise imports
-    │   ├── tab.rs             # Tab struct, open/save, byte reading, jump, copy/paste
-    │   ├── edit.rs            # Dels, Op, Seg, Loc, Src + apply/undo/redo/relay/delete
-    │   ├── find.rs            # Pat, FindRes, FindDlg + scan/find_next/find_prev/find_all
+    │   ├── tab.rs             # Tab struct, open/save, read, jump, copy/paste
+    │   ├── edit.rs            # Dels, Op, Seg, Src, Loc + apply/undo/redo/relay/delete/paste_text
+    │   ├── find.rs            # Pat, FindRes, FindDlg + find_next/find_prev/find_all
     │   └── disk.rs            # Part, Drive, guess_ss, mbr_name, gpt_name
     │
-    └── ui/                    # UI rendering only
-        ├── mod.rs             # eframe::App::update, main panel composition
-        ├── widgets.rs         # tbtn, vsep, mi, msep, mt, rtab, bar_frame, THEMES
-        ├── grid.rs            # Hex grid rendering
+    └── ui/                   
+        ├── mod.rs             # eframe::App::update
+        ├── widgets.rs         # tbtn, mi, rtab, bar_frame, THEMES...
+        ├── grid.rs            # 
         ├── blk.rs             # Select Block dialog
         └── disk.rs            # Disk dialogs (DiskDlg, SecDlg)
 
