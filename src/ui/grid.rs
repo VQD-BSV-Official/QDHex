@@ -1,7 +1,7 @@
 use eframe::egui::{self, pos2, Align2, Color32, FontId, Key, Rect, Sense, Vec2};
 use crate::util::{ENC, FMT, RH, decode, enc_char, off, sbyte};
-use crate::tab::Tab;
-use crate::ui::{MENU_W, menu_w, mi};
+use crate::model::Tab;
+use super::widgets::{MENU_W, menu_w, mi};
 
 impl Tab {
     pub(crate) fn grid(&mut self, ui: &mut egui::Ui, lock: bool) {
@@ -228,7 +228,7 @@ impl Tab {
         egui::popup_below_widget(ui, eh, &er, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             menu_w(ui, MENU_W);
             for (i, e) in ENC.iter().enumerate() {
-                let ico = (self.enc == i).then(|| egui::include_image!("../icons/check.svg"));
+                let ico = (self.enc == i).then(|| egui::include_image!("../../icons/check.svg"));
                 if mi(ui, ico, e.0, "") {
                     self.enc = i;
                 }

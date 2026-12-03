@@ -2,7 +2,7 @@ use std::{fs::File, path::PathBuf};
 
 use eframe::egui::{self, pos2, Align2, Color32, FontId, Key, RichText, Sense, Vec2};
 
-use crate::{app::App, disk::{self, Drive}, tab::Tab, util::pnum};
+use crate::{app::App, model::{disk::{self, Drive}, Tab}, util::pnum};
 
 const SS: [u64; 4] = [512, 1024, 2048, 4096];
 
