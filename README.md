@@ -38,7 +38,7 @@
 
 | Unknown Byte Search |
 |:---:|
-| <img src="./img/find.png" width="200"> |
+| <img src="./img/find.png" width="300"> |
 
 
 
