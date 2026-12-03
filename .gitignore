@@ -1,0 +1,6 @@
+__pycache__/ 
+target
+private
+
+*.exe
+*.dll

@@ -1,0 +1,22 @@
+[package]
+name = "QDHex"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11"] }
+rfd = "0.15"
+arboard = "3"
+egui_extras = { version = "0.31", default-features = false, features = ["svg"] }
+image = { version = "0.25", default-features = false, features = ["ico"] }
+
+[build-dependencies]
+winres = "0.1"
+
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
