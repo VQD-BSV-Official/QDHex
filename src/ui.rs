@@ -1,7 +1,7 @@
 use eframe::egui::{self, pos2, Align2, Color32, FontId, Key, Modifiers, Rect, Sense, Vec2};
 use std::path::PathBuf;
 use crate::util::{ENC, FMT, decode, inspect, off};
-use crate::tab::Blk;
+use crate::blk::{self, Blk};
 use crate::app::App;
 
 pub(crate) const MENU_W: f32 = 230.0;
@@ -639,33 +639,11 @@ impl eframe::App for App {
             }
             if sblk && t.len > 0 && t.blk.is_none() {
                 let lo = t.sel.min(t.anc);
-                t.blk = Some(Blk { start: format!("0x{lo:X}"), end: false, val: (t.sel.abs_diff(t.anc) + 1).to_string(), focus: true });
+                t.blk = Some(Blk::new(lo, t.sel.max(t.anc)));
             }
             if let Some(mut b) = t.blk.take() {
-                let (mx, mut keep, mut ok, mut cancel) = (t.maxsel(), true, false, false);
-                egui::Window::new("Select block").open(&mut keep).collapsible(false).resizable(false).show(ctx, |ui| {
-                    ui.set_width(260.0);
-                    ui.weak("Start offset");
-                    let r1 = ui.add(egui::TextEdit::singleline(&mut b.start).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
-                    if std::mem::take(&mut b.focus) {
-                        r1.request_focus();
-                    }
-                    ui.horizontal(|ui| {
-                        ui.radio_value(&mut b.end, true, "End offset");
-                        ui.radio_value(&mut b.end, false, "Length");
-                    });
-                    let r2 = ui.add(egui::TextEdit::singleline(&mut b.val).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
-                    match b.range(mx) {
-                        Ok((s, e)) => ui.weak(format!("→ 0x{s:X} – 0x{e:X} · {} bytes. Accepts 0x1F, 0o17 or decimal.", e - s + 1)),
-                        Err(m) => ui.colored_label(Color32::LIGHT_RED, m),
-                    };
-                    ok = (r1.lost_focus() || r2.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
-                    ui.horizontal(|ui| {
-                        ok |= ui.button("Select").clicked();
-                        cancel = ui.button("Cancel").clicked();
-                    });
-                });
-                keep &= !cancel;
+                let mx = t.maxsel();
+                let (keep, ok) = blk::show(ctx, &mut b, mx);
                 let done = ok && b.range(mx).map(|(s, e)| (t.anc, t.sel, t.nib, t.top) = (s, e, None, (s / 16).saturating_sub(1))).is_ok();
                 if !done && keep && !ctx.input(|i| i.key_pressed(Key::Escape)) {
                     t.blk = Some(b);

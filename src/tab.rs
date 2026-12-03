@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, fs::{File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}};
-use crate::util::{CAP, CH, ENC, FMT, enc_str, parse_hex, parse_hex_w, pnum, rd, wr};
+use crate::util::{CAP, CH, ENC, FMT, enc_str, parse_hex, parse_hex_w, rd, wr};
+use crate::blk::Blk;
 
 // mẫu tìm kiếm: m[i] = 0xFF byte cố định, 0 = ?? ; a = vị trí byte cố định đầu tiên
 pub(crate) struct Pat {
@@ -159,30 +160,6 @@ pub(crate) struct Seg {
 pub(crate) enum Loc {
     P(u64),
     I(u64, usize),
-}
-
-// hộp thoại Select block
-pub(crate) struct Blk {
-    pub(crate) start: String,
-    pub(crate) end: bool, // true: ô dưới là End offset, false: Length
-    pub(crate) val: String,
-    pub(crate) focus: bool,
-}
-
-impl Blk {
-    // (đầu, cuối) bao gồm cả hai đầu
-    pub(crate) fn range(&self, mx: u64) -> Result<(u64, u64), String> {
-        let s = pnum(&self.start).ok_or("Invalid start offset")?;
-        let v = pnum(&self.val).ok_or(if self.end { "Invalid end offset" } else { "Invalid length" })?;
-        let e = if self.end { v } else { v.checked_sub(1).and_then(|l| s.checked_add(l)).ok_or("Length must be at least 1")? };
-        if e < s {
-            return Err("End is before start".into());
-        }
-        if e > mx {
-            return Err(format!("Beyond end of file (last offset 0x{mx:X})"));
-        }
-        Ok((s, e))
-    }
 }
 
 #[derive(Default)]
