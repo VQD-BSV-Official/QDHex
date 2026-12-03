@@ -1,0 +1,1 @@
+# QDHex-Editor
