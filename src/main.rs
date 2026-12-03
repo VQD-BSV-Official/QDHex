@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod disk;
+mod disk_ui;
 mod grid;
 mod tab;
 mod ui;

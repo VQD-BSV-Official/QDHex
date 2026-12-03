@@ -151,6 +151,7 @@ impl eframe::App for App {
         let (mut open, mut save, mut sas, mut goto, mut cls, mut nw, mut exit) = (false, false, false, false, false, false, false);
         let (mut ff, mut f3n, mut f3p, mut pst) = (false, false, false, false);
         let (mut sall, mut sblk, mut del) = (false, false, false);
+        let (mut dsk, mut img) = (false, false);
         let kb = ctx.wants_keyboard_input();
         ctx.input_mut(|i| {
             open = i.consume_key(Modifiers::COMMAND, Key::O);
@@ -161,6 +162,8 @@ impl eframe::App for App {
             nw = i.consume_key(Modifiers::COMMAND, Key::N);
             ff = i.consume_key(Modifiers::COMMAND, Key::F);
             sblk = i.consume_key(Modifiers::COMMAND, Key::E);
+            dsk = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::D);
+            img = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::I);
             sall = !kb && i.consume_key(Modifiers::COMMAND, Key::A); // khi đang gõ trong ô nhập thì Ctrl+A là của ô đó
             f3p = i.consume_key(Modifiers::SHIFT, Key::F3);
             f3n = !f3p && i.consume_key(Modifiers::NONE, Key::F3);
@@ -200,6 +203,8 @@ impl eframe::App for App {
                     menu_w(ui, MENU_W);
                     nw |= mi(ui, Some(egui::include_image!("../icons/new.svg")), "New", "Ctrl+N");
                     open |= mi(ui, Some(egui::include_image!("../icons/open.svg")), "Open", "Ctrl+O");
+                    dsk |= mi(ui, Some(egui::include_image!("../icons/disk.svg")), "Open disk…", "Ctrl+Shift+D");
+                    img |= mi(ui, Some(egui::include_image!("../icons/image.svg")), "Open disk image…", "Ctrl+Shift+I");
                     save |= mi(ui, Some(egui::include_image!("../icons/save.svg")), "Save", "Ctrl+S");
                     sas |= mi(ui, Some(egui::include_image!("../icons/save.svg")), "Save As", "Ctrl+Shift+S");
                     msep(ui);
@@ -282,6 +287,9 @@ impl eframe::App for App {
                 nw |= tbtn(ui, egui::include_image!("../icons/new.svg"), "New (Ctrl+N)", 30.0, 20.0);
                 open |= tbtn(ui, egui::include_image!("../icons/open.svg"), "Open (Ctrl+O)", 30.0, 20.0);
                 save |= tbtn(ui, egui::include_image!("../icons/save.svg"), "Save (Ctrl+S)", 30.0, 20.0);
+                vsep(ui);
+                dsk |= tbtn(ui, egui::include_image!("../icons/disk.svg"), "Open disk (Ctrl+Shift+D)", 30.0, 20.0);
+                img |= tbtn(ui, egui::include_image!("../icons/image.svg"), "Open disk image (Ctrl+Shift+I)", 30.0, 20.0);
                 vsep(ui);
                 let (cu, cr, has) = self.tabs.get(self.cur).map_or((false, false, false), |t| (!t.undo.is_empty(), !t.redo.is_empty(), true));
                 if tbtn_en(ui, egui::include_image!("../icons/undo.svg"), "Undo (Ctrl+Z)", 30.0, 20.0, cu) {
@@ -368,6 +376,10 @@ impl eframe::App for App {
                         ui.label(v);
                     };
                     kv(ui, "Offset", format!("{}{}", FMT[self.fmt].2, off(t.sel, self.fmt, 1)));
+                    if t.ss > 0 {
+                        ui.separator();
+                        kv(ui, "Sector", format!("{} (+0x{:X})", t.sel / t.ss, t.sel % t.ss));
+                    }
                     if let Some(b) = t.byte(t.sel) {
                         for (k, v) in [("Hex", format!("{b:02X}")), ("Dec", b.to_string()), ("Bin", format!("{b:08b}"))] {
                             ui.separator();
@@ -383,6 +395,9 @@ impl eframe::App for App {
                         ui.label(format!("{} bytes", t.len));
                         if !t.rw {
                             ui.label("Read only");
+                        }
+                        if t.ss > 0 {
+                            ui.label(format!("1 sector = {} bytes", t.ss));
                         }
                         if t.dirty() {
                             let (m, d, n) = (t.edit.len() as u64, t.dels.total(), t.ins.values().map(|b| b.len() as u64).sum::<u64>());
@@ -588,6 +603,13 @@ impl eframe::App for App {
                 }
             }
         }
+        if dsk {
+            self.disk = Some(crate::disk_ui::DiskDlg::new());
+        }
+        if img {
+            self.pick_image();
+        }
+        self.disk_dialogs(ctx);
         if save || sas {
             let i = self.cur;
             if i < self.tabs.len() {

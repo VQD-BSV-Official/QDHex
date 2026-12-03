@@ -15,6 +15,7 @@ impl Tab {
         let avail = ui.available_rect_before_wrap();
         let sbw = 12.0;
         let (gx, total) = (avail.left() + 8.0, (self.len + self.untitled as u64).div_ceil(16));
+        let rps = if self.ss >= 16 { self.ss / 16 } else { 0 }; // hàng dữ liệu mỗi sector; 0 = không chia sector
         let hx = gx + (dw as f32 + 2.0) * cw;
         let gap = cw; // khoảng cách thêm giữa byte 07 và 08
         let ax = hx + 50.0 * cw + gap;
@@ -33,7 +34,11 @@ impl Tab {
             rgb([0xD9, 0xD9, 0xD4], [0x3A, 0x3A, 0x3A]), // viền dưới hàng tiêu đề
         );
         let rows = ((avail.height() / RH) as u64).saturating_sub(1).max(1);
-        let maxtop = total.saturating_sub(rows);
+        let vis = |t: u64| slots(t, rows, total, rps).iter().filter(|s| !s.0).count() as u64;
+        let mut maxtop = total.saturating_sub(rows);
+        while rps > 0 && maxtop + 1 < total && maxtop + vis(maxtop) < total {
+            maxtop += 1; // dải sector chiếm bớt ô nên trang cuối có ít hàng dữ liệu hơn
+        }
         let gr = Rect::from_min_max(avail.min, pos2(avail.right() - sbw, avail.bottom()));
         let sb = Rect::from_min_max(pos2(avail.right() - sbw, avail.top()), avail.max);
 
@@ -75,7 +80,11 @@ impl Tab {
                         }
                         ui.ctx().request_repaint();
                     }
-                    let i = ((self.top as i64 + row.clamp(0, rows as i64 - 1)) as u64 * 16 + col).min(self.maxsel());
+                    let sl = slots(self.top, rows, total, rps);
+                    let k = row.clamp(0, rows as i64 - 1) as usize;
+                    // bấm vào dải sector thì lấy hàng dữ liệu liền sau
+                    let dr = sl.iter().skip(k).chain(sl.iter().rev()).find(|s| !s.0).map_or(self.top, |s| s.1);
+                    let i = (dr * 16 + col).min(self.maxsel());
                     self.sel = i;
                     if press {
                         if !ui.input(|i| i.modifiers.shift) {
@@ -176,14 +185,21 @@ impl Tab {
             let sr = self.sel / 16;
             if sr < self.top {
                 self.top = sr;
-            } else if sr >= self.top + rows {
-                self.top = sr + 1 - rows;
+            } else if rps == 0 {
+                if sr >= self.top + rows {
+                    self.top = sr + 1 - rows;
+                }
+            } else {
+                while sr >= self.top + vis(self.top) {
+                    self.top += 1;
+                }
             }
         }
         self.top = self.top.min(maxtop);
 
+        let sl = slots(self.top, rows, total, rps);
         let start = self.top * 16;
-        let want = (rows * 16).min(self.len.saturating_sub(start)) as usize;
+        let want = (sl.iter().filter(|s| !s.0).count() as u64 * 16).min(self.len.saturating_sub(start)) as usize;
         let (buf, fl, e) = self.chunk2(start, want, true);
         let got = want;
         self.err = e;
@@ -226,15 +242,23 @@ impl Tab {
             }
             p.text(pos2(x, avail.top()), Align2::LEFT_TOP, format!("{c:02X}"), font.clone(), if c == selc { hl } else { hd });
         }
-        for r in 0..rows {
-            let o = (self.top + r) * 16;
+        for (si, &(band, dr)) in sl.iter().enumerate() {
+            let y = avail.top() + (si + 1) as f32 * RH;
+            if band {
+                let ss = self.ss;
+                p.rect_filled(Rect::from_min_size(pos2(avail.left(), y), Vec2::new(gr.width(), RH)), 0.0, bar);
+                p.hline(avail.left()..=gr.right(), y, egui::Stroke::new(1.0_f32, hd.gamma_multiply(0.6)));
+                let t = format!("Sector {dr}  ·  {}{}  ·  {ss} bytes", FMT[self.fmt].2, off(dr * ss, self.fmt, dw));
+                p.text(pos2(gx, y + RH / 2.0), Align2::LEFT_CENTER, t, FontId::proportional(13.0), hd);
+                continue;
+            }
+            let o = dr * 16;
             if o >= self.len + self.untitled as u64 {
                 break;
             }
-            let y = avail.top() + (r + 1) as f32 * RH;
             let lx = hx + 23.5 * cw + gap / 2.0;
             p.vline(lx, y + 2.0..=y + RH - 2.0, egui::Stroke::new(1.0_f32, line));
-            let cur = self.sel / 16 == self.top + r;
+            let cur = self.sel / 16 == dr;
             if cur {
                 p.rect_filled(Rect::from_min_size(pos2(gx - 4.0, y), Vec2::new(dw as f32 * cw + 8.0, RH)), 3.0, selbg.gamma_multiply(0.55));
             }
@@ -245,7 +269,7 @@ impl Tab {
                 if i > self.len || (i == self.len && !(self.untitled && i == self.sel)) {
                     break;
                 }
-                let k = (r * 16 + c) as usize;
+                let k = ((dr - self.top) * 16 + c) as usize;
                 let b = (k < got).then(|| buf[k]);
                 let (hxp, axp) = (cx(c as usize), ax + c as f32 * cw);
                 if (lo..=hi).contains(&i) {
@@ -311,4 +335,20 @@ impl Tab {
             vis.widgets.inactive.bg_fill,
         );
     }
+}
+
+// các ô hiển thị từ hàng dữ liệu `top`: (true, s) = dải tiêu đề sector s, (false, r) = hàng dữ liệu r
+fn slots(top: u64, rows: u64, total: u64, rps: u64) -> Vec<(bool, u64)> {
+    let (mut v, mut r, mut band) = (Vec::with_capacity(rows as usize), top, rps > 0);
+    while (v.len() as u64) < rows && r < total {
+        if band && r % rps == 0 {
+            v.push((true, r / rps));
+            band = false;
+        } else {
+            v.push((false, r));
+            r += 1;
+            band = rps > 0;
+        }
+    }
+    v
 }

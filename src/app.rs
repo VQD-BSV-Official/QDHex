@@ -16,6 +16,8 @@ pub(crate) struct App {
     pub(crate) be: bool,        // Data inspector: big endian
     pub(crate) hide_insp: bool, // ẩn Data inspector
     pub(crate) theme: usize,    // 0 System, 1 Light, 2 Dark
+    pub(crate) disk: Option<crate::disk_ui::DiskDlg>, // hộp thoại chọn ổ/phân vùng
+    pub(crate) sec: Option<crate::disk_ui::SecDlg>,   // hộp thoại chọn sector size
 }
 
 impl App {

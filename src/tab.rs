@@ -205,6 +205,10 @@ pub(crate) struct Tab {
     pub(crate) ins: BTreeMap<u64, Vec<u8>>, // khối byte chèn thêm: khóa là offset vật lý, khối nằm ngay trước byte đó
     pub(crate) lay: Vec<Seg>, // bản đồ nội dung ảo, dựng lại bằng relay()
     pub(crate) plen: u64, // độ dài vật lý; len = plen - đã xóa
+    pub(crate) base: u64, // offset đầu trong file/thiết bị (phân vùng nằm trong ổ)
+    pub(crate) al: u64,   // thiết bị thô: đọc phải căn theo sector của thiết bị
+    pub(crate) ss: u64,   // sector size dùng để chia hàng ngang; 0 = không chia
+    pub(crate) dev: bool, // ổ vật lý (đọc thô)
     pub(crate) info: Option<String>,
     pub(crate) undo: Vec<(Op, bool)>, // (thao tác hoàn tác, gộp với mục bên dưới)
     pub(crate) redo: Vec<(Op, bool)>,
@@ -241,6 +245,28 @@ impl Tab {
         Ok(t)
     }
 
+    // đọc tại offset p của nguồn; ổ thô chỉ cho đọc theo bội số sector nên đọc cả đoạn đã căn rồi cắt lại
+    fn rdat(&self, f: &File, b: &mut [u8], p: u64) -> io::Result<usize> {
+        let o = p + self.base;
+        if !self.dev {
+            return rd(f, b, o);
+        }
+        let a = self.al.max(512);
+        let s = o / a * a;
+        let mut t = vec![0u8; ((o + b.len() as u64).div_ceil(a) * a - s) as usize];
+        let mut got = 0;
+        while got < t.len() {
+            match rd(f, &mut t[got..], s + got as u64)? {
+                0 => break,
+                k => got += k,
+            }
+        }
+        let i = (o - s) as usize;
+        let n = got.saturating_sub(i).min(b.len());
+        b[..n].copy_from_slice(&t[i..i + n]);
+        Ok(n)
+    }
+
     // nội dung ảo (file trừ phần đã xóa, cộng overlay) của [c, c+n); phần vượt quá len là 0
     pub(crate) fn chunk(&self, c: u64, n: usize) -> Vec<u8> {
         self.chunk2(c, n, false).0
@@ -261,7 +287,7 @@ impl Tab {
                     if let Some(f) = &self.f {
                         let mut got = 0;
                         while got < l {
-                            match rd(f, &mut b[bo + got..bo + l], p + got as u64) {
+                            match self.rdat(f, &mut b[bo + got..bo + l], p + got as u64) {
                                 Ok(0) => break,
                                 Ok(k) => got += k,
                                 Err(e) => {
