@@ -20,6 +20,7 @@
 
 
 [![Rust](https://img.shields.io/badge/Rust-1.100-orange?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![egui](https://img.shields.io/badge/egui-GUI-blue?style=for-the-badge&logo=egui&logoColor=white)](https://github.com/emilk/egui)
 
 
 
