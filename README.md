@@ -43,18 +43,44 @@
 
 
 
-```
+```text
 QDHex/
 │
-├── icons/              # UI icons
-├── logo/               # Project logos
-├── src/                # Main source code
-│
 ├── build.rs                   # Build script
-├── Cargo.lock, Cargo.toml     # Dependency, configuration
-└── LICENSE, README.md         # GPL-2.0 License, documentation
+├── Cargo.lock, Cargo.toml     # Dependencies and configuration
+├── LICENSE, README.md         # License and documentation
+│
+├── icons/                     # UI icons
+├── logo/                      # Project logos
+│
+└── src/                       # Main source code
+    ├── main.rs                # Entry point, window initialization, and load_icon
+    ├── app.rs                 # App struct and tab management (add/close/save_as/save_all)
+    ├── util.rs                # Utilities: read/write, number parsing, encoding, inspect
+    │
+    ├── model/                 # Data and business logic (no UI rendering)
+    │   ├── mod.rs             # Re-exports Tab, Op, Pat, etc. for concise imports
+    │   ├── tab.rs             # Tab struct, open/save, byte reading, jump, copy/paste
+    │   ├── edit.rs            # Dels, Op, Seg, Loc, Src + apply/undo/redo/relay/delete
+    │   ├── find.rs            # Pat, FindRes, FindDlg + scan/find_next/find_prev/find_all
+    │   └── disk.rs            # Part, Drive, guess_ss, mbr_name, gpt_name
+    │
+    └── ui/                    # UI rendering only
+        ├── mod.rs             # eframe::App::update, main panel composition
+        ├── widgets.rs         # tbtn, vsep, mi, msep, mt, rtab, bar_frame, THEMES
+        ├── grid.rs            # Hex grid rendering
+        ├── blk.rs             # Select Block dialog
+        └── disk.rs            # Disk dialogs (DiskDlg, SecDlg)
 
 ```
+
+
+
+
+
+
+
+
 
 
 ## Contributing
