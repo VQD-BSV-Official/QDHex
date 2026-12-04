@@ -4,6 +4,7 @@ use crate::util::{ENC, FMT, decode, inspect, off};
 use crate::app::App;
 
 pub(crate) mod blk;
+pub(crate) mod compare;
 pub(crate) mod disk;
 mod grid;
 mod widgets;
@@ -26,6 +27,7 @@ impl eframe::App for App {
         let (mut ff, mut f3n, mut f3p, mut pst) = (false, false, false, false);
         let (mut sall, mut sblk, mut del) = (false, false, false);
         let (mut dsk, mut img) = (false, false);
+        let mut cmp_open = false;
         let kb = ctx.wants_keyboard_input();
         ctx.input_mut(|i| {
             open = i.consume_key(Modifiers::COMMAND, Key::O);
@@ -44,8 +46,10 @@ impl eframe::App for App {
             let n = self.tabs.len();
             if i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) && n > 0 {
                 self.cur = (self.cur + n - 1) % n;
+                self.cmp_on = None;
             } else if i.consume_key(Modifiers::CTRL, Key::Tab) && n > 0 {
                 self.cur = (self.cur + 1) % n;
+                self.cmp_on = None;
             }
             if !kb {
                 // Ctrl+Shift+Z phải xét trước Ctrl+Z vì Shift thừa vẫn khớp
@@ -115,6 +119,8 @@ impl eframe::App for App {
                     f3p |= mi(ui, None, "Find previous", "Shift+F3");
                     msep(ui);
                     goto |= mi(ui, Some(egui::include_image!("../../icons/goto.svg")), "Go to", "Ctrl+G");
+                    msep(ui);
+                    cmp_open |= mi(ui, Some(egui::include_image!("../../icons/compare.svg")), "Compare files…", "");
                 });
                 ui.menu_button("View", |ui| {
                     menu_w(ui, MENU_W);
@@ -186,9 +192,12 @@ impl eframe::App for App {
                 vsep(ui);
                 goto |= tbtn(ui, egui::include_image!("../../icons/goto.svg"), "Go to (Ctrl+G)", 30.0, 20.0);
                 ff |= tbtn(ui, egui::include_image!("../../icons/find.svg"), "Find (Ctrl+F)", 30.0, 20.0);
+                vsep(ui);
+                cmp_open |= tbtn(ui, egui::include_image!("../../icons/compare.svg"), "Compare files", 30.0, 20.0);
             });
         });
         let mut kill = None;
+        let mut ckill: Option<usize> = None;
         if !self.tabs.is_empty() {
             egui::TopBottomPanel::top("tabs").frame(bar_frame(ctx, 4)).show(ctx, |ui| {
                 egui::ScrollArea::horizontal().id_salt("tabs").show(ui, |ui| {
@@ -200,7 +209,7 @@ impl eframe::App for App {
                             (v.selection.bg_fill, v.selection.stroke.color, v.widgets.hovered.weak_bg_fill, v.text_color())
                         };
                         for (i, t) in self.tabs.iter().enumerate() {
-                            let on = i == self.cur;
+                            let on = i == self.cur && self.cmp_on.is_none();
                             let fg = if on { selfg } else { txt };
                             let dirty = t.dirty();
                             let g = ui.painter().layout_no_wrap(short(&t.name), FontId::proportional(14.0), fg);
@@ -231,8 +240,18 @@ impl eframe::App for App {
                                 kill = Some(i);
                             } else if r.clicked() {
                                 self.cur = i;
+                                self.cmp_on = None;
                             }
                             r.on_hover_text(if t.untitled { t.name.clone() } else { t.path.display().to_string() });
+                        }
+                        for (k, c) in self.cmps.iter().enumerate() {
+                            let label = format!("Compare: {} vs {}", short(&c.na), short(&c.nb));
+                            let (click, x) = rtab(ui, &label, self.cmp_on == Some(k), 1000 + k);
+                            if x {
+                                ckill = Some(k);
+                            } else if click {
+                                self.cmp_on = Some(k);
+                            }
                         }
                         vsep(ui);
                         if tbtn(ui, egui::include_image!("../../icons/plus.svg"), "New tab (Ctrl+N)", 26.0, 16.0) {
@@ -244,7 +263,9 @@ impl eframe::App for App {
         }
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if let Some(t) = self.tabs.get(self.cur) {
+                if let Some(k) = self.cmp_on.filter(|&k| k < self.cmps.len()) {
+                    compare::status(ui, &self.cmps[k], self.fmt, self.cmp_stale(k));
+                } else if let Some(t) = self.tabs.get(self.cur) {
                     let kv = |ui: &mut egui::Ui, k: &str, v: String| {
                         ui.weak(k);
                         ui.label(v);
@@ -299,6 +320,31 @@ impl eframe::App for App {
             });
         });
 
+        if let Some(k) = ckill {
+            self.cmps.remove(k);
+            self.cmp_on = match self.cmp_on {
+                Some(o) if o == k => None,
+                Some(o) if o > k => Some(o - 1),
+                o => o,
+            };
+        }
+        for c in self.cmps.iter_mut().filter(|c| !c.done) {
+            match (self.tabs.get(c.ia), self.tabs.get(c.ib)) {
+                (Some(ta), Some(tb)) => c.step(ta, tb),
+                _ => c.fail("A file was closed"),
+            }
+            ctx.request_repaint();
+        }
+        let cmp_k = self.cmp_on.filter(|&k| k < self.cmps.len());
+        if cmp_open && self.cmp_dlg.is_none() {
+            self.cmp_dlg = Some(compare::CmpDlg::new(self.cur, self.tabs.len()));
+        }
+        if self.cmp_dlg.is_some() {
+            if let Some(c) = compare::dialog(ctx, &mut self.cmp_dlg, &self.tabs) {
+                self.cmps.push(c);
+                self.cmp_on = Some(self.cmps.len() - 1);
+            }
+        }
         if let Some(t) = self.tabs.get_mut(self.cur) {
             if t.step_finds() {
                 ctx.request_repaint();
@@ -325,7 +371,7 @@ impl eframe::App for App {
 
         // panel kết quả Find All: mỗi lần tìm là một tab, giữ lại làm lịch sử
         let mut jump: Option<(u64, u64)> = None;
-        if self.tabs.get(self.cur).is_some_and(|t| !t.finds.is_empty()) {
+        if cmp_k.is_none() && self.tabs.get(self.cur).is_some_and(|t| !t.finds.is_empty()) {
             let (fmt, cur, enc) = (self.fmt, self.cur, self.enc);
             egui::TopBottomPanel::bottom("finds").resizable(true).default_height(170.0).min_height(90.0).show(ctx, |ui| {
                 let Some(t) = self.tabs.get_mut(cur) else { return };
@@ -409,6 +455,17 @@ impl eframe::App for App {
             if let Some(t) = self.tabs.get_mut(self.cur) {
                 t.select_hit(o, m);
             }
+        }
+
+        // tab so sánh: thanh điều khiển ở trên, danh sách khác biệt ở dưới
+        if let Some(k) = cmp_k {
+            egui::TopBottomPanel::top("cmpbar").frame(bar_frame(ctx, 4)).show(ctx, |ui| compare::bar(ui, &mut self.cmps[k]));
+            egui::TopBottomPanel::bottom("cmplist").resizable(true).default_height(170.0).min_height(90.0).show(ctx, |ui| {
+                let c = &mut self.cmps[k];
+                if let (Some(ta), Some(tb)) = (self.tabs.get(c.ia), self.tabs.get(c.ib)) {
+                    compare::list(ui, c, ta, tb, self.fmt);
+                }
+            });
         }
 
         // hộp thoại Find
@@ -633,7 +690,7 @@ impl eframe::App for App {
                 None => {}
             }
         }
-        if !self.hide_insp && !self.tabs.is_empty() {
+        if !self.hide_insp && !self.tabs.is_empty() && cmp_k.is_none() {
             let d = self.tabs.get(self.cur).map(|t| t.bytes(t.sel, 8)).unwrap_or_default();
             let be = &mut self.be;
             egui::SidePanel::right("insp").resizable(false).exact_width(240.0).show(ctx, |ui| {
@@ -667,14 +724,23 @@ impl eframe::App for App {
             });
         }
         let lock = self.closing.is_some() || self.quit_ask;
-        egui::CentralPanel::default().show(ctx, |ui| match self.tabs.get_mut(self.cur) {
-            Some(t) => {
-                (t.fmt, t.enc) = (self.fmt, self.enc);
-                t.grid(ui, lock);
-                (self.fmt, self.enc) = (t.fmt, t.enc);
+        egui::CentralPanel::default().show(ctx, |ui| {
+            if let Some(k) = cmp_k {
+                let c = &mut self.cmps[k];
+                if let (Some(ta), Some(tb)) = (self.tabs.get(c.ia), self.tabs.get(c.ib)) {
+                    compare::view(ui, c, ta, tb, self.fmt, self.enc);
+                }
+                return;
             }
-            None => {
-                ui.centered_and_justified(|ui| ui.weak("Ctrl+N new file  ·  Ctrl+O open  ·  or drop files here"));
+            match self.tabs.get_mut(self.cur) {
+                Some(t) => {
+                    (t.fmt, t.enc) = (self.fmt, self.enc);
+                    t.grid(ui, lock);
+                    (self.fmt, self.enc) = (t.fmt, t.enc);
+                }
+                None => {
+                    ui.centered_and_justified(|ui| ui.weak("Ctrl+N new file  ·  Ctrl+O open  ·  or drop files here"));
+                }
             }
         });
 

@@ -1,5 +1,5 @@
 use std::{path::PathBuf};
-use crate::model::{FindDlg, Tab};
+use crate::model::{Cmp, FindDlg, Tab};
 
 #[derive(Default)]
 pub(crate) struct App {
@@ -18,6 +18,9 @@ pub(crate) struct App {
     pub(crate) theme: usize,    // 0 System, 1 Light, 2 Dark
     pub(crate) disk: Option<crate::ui::disk::DiskDlg>, // hộp thoại chọn ổ/phân vùng
     pub(crate) sec: Option<crate::ui::disk::SecDlg>,   // hộp thoại chọn sector size
+    pub(crate) cmps: Vec<Cmp>,                         // các tab so sánh hai file
+    pub(crate) cmp_on: Option<usize>,                  // tab so sánh đang xem (None = đang xem tab file)
+    pub(crate) cmp_dlg: Option<crate::ui::compare::CmpDlg>, // hộp thoại Compare files
 }
 
 impl App {
@@ -25,6 +28,7 @@ impl App {
         let p = std::fs::canonicalize(&p).unwrap_or(p); // một file chỉ mở một tab
         if let Some(i) = self.tabs.iter().position(|t| t.path == p) {
             self.cur = i;
+            self.cmp_on = None;
             return;
         }
         match Tab::open(p) {
@@ -32,6 +36,7 @@ impl App {
                 self.err = None;
                 self.tabs.push(t);
                 self.cur = self.tabs.len() - 1;
+                self.cmp_on = None;
             }
             Err(e) => self.err = Some(e),
         }
@@ -44,6 +49,7 @@ impl App {
         (t.fmt, t.enc) = (self.fmt, self.enc);
         self.tabs.push(t);
         self.cur = self.tabs.len() - 1;
+        self.cmp_on = None;
     }
 
     // Save As: ghi ra file mới rồi chuyển tab sang file đó. Trả về true nếu thành công.
@@ -132,6 +138,27 @@ impl App {
 
     pub(crate) fn close(&mut self, i: usize) {
         self.tabs.remove(i);
+        // tab so sánh dùng file vừa đóng thì bỏ; chỉ số các tab phía sau lùi một
+        let old_on = self.cmp_on;
+        let mut keep = Vec::with_capacity(self.cmps.len());
+        let mut on = None;
+        for (n, mut c) in std::mem::take(&mut self.cmps).into_iter().enumerate() {
+            if c.ia == i || c.ib == i {
+                continue;
+            }
+            if c.ia > i {
+                c.ia -= 1;
+            }
+            if c.ib > i {
+                c.ib -= 1;
+            }
+            if old_on == Some(n) {
+                on = Some(keep.len());
+            }
+            keep.push(c);
+        }
+        self.cmps = keep;
+        self.cmp_on = on;
         if i < self.cur {
             self.cur -= 1;
         }

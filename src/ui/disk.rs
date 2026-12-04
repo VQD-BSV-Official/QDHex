@@ -110,6 +110,7 @@ impl App {
         if let Some(i) = self.tabs.iter().position(|t| t.path == s.path) {
             self.tabs[i].ss = ss;
             self.cur = i;
+            self.cmp_on = None;
             return;
         }
         let f = match s.drive {
@@ -135,6 +136,7 @@ impl App {
                 self.err = None;
                 self.tabs.push(t);
                 self.cur = self.tabs.len() - 1;
+                self.cmp_on = None;
             }
             Err(e) => self.err = Some(format!("{}: {e}", s.name)),
         }
