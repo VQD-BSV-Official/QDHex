@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use crate::util::{ENC, FMT, decode, inspect, off};
 use crate::app::App;
 
+const CTX: usize = 3; // số byte hiện thêm trước và sau mỗi kết quả Find All
 pub(crate) mod blk;
 pub(crate) mod compare;
 pub(crate) mod disk;
@@ -408,7 +409,7 @@ impl eframe::App for App {
                 let m = plen.min(16);
                 let font = FontId::monospace(13.0);
                 let cw = ui.fonts(|f| f.glyph_width(&font, '0'));
-                let hw = (m as f32 * 3.0 + 1.0) * cw;
+                let hw = (m * 3 + CTX * 6 + 1) as f32 * cw; // let hw = (m as f32 * 3.0 + 1.0) * cw;
                 let (hr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::hover());
                 let dim = ui.visuals().weak_text_color();
                 let (hp, hf) = (ui.painter(), FontId::proportional(13.0));
@@ -433,16 +434,26 @@ impl eframe::App for App {
                             p.rect_filled(rect, 3.0, hov);
                         }
                         let (fg, fd) = if on { (selfg, selfg) } else { (txt, dim) };
-                        let b = t.bytes(o, m);
-                        let mut hex = b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ");
+                        let pre = o.min(CTX as u64) as usize; // gần đầu file có thể không đủ 3 byte phía trước
+                        let b = t.bytes(o - pre as u64, pre + m + CTX);
+                        let mlen = m.min(b.len().saturating_sub(pre));
+                        let (bef, mid, aft) = (&b[..pre], &b[pre..pre + mlen], &b[pre + mlen..]);
+                        let hexs = |s: &[u8]| s.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ");
+                        let mut mid_s = hexs(mid);
                         if plen > m {
-                            hex.push_str(" …");
+                            mid_s.push_str(" …");
                         }
                         let asc: String = decode(&b, enc).into_iter().collect();
                         let cy = rect.center().y;
+                        let ctx_c = if on { selfg.gamma_multiply(0.6) } else { dim }; // byte ngữ cảnh mờ hơn byte khớp
+                        let hx = rect.left() + 130.0;
+                        let x_mid = hx + CTX as f32 * 3.0 * cw;
+                        let x_aft = x_mid + (mid_s.chars().count() + 1) as f32 * cw;
                         p.text(pos2(rect.left() + 8.0, cy), Align2::LEFT_CENTER, format!("{}{}", FMT[fmt].2, off(o, fmt, 8)), font.clone(), fd);
-                        p.text(pos2(rect.left() + 130.0, cy), Align2::LEFT_CENTER, hex, font.clone(), fg);
-                        p.text(pos2(rect.left() + 130.0 + hw + 16.0, cy), Align2::LEFT_CENTER, asc, font.clone(), fd);
+                        p.text(pos2(x_mid - pre as f32 * 3.0 * cw, cy), Align2::LEFT_CENTER, hexs(bef), font.clone(), ctx_c);
+                        p.text(pos2(x_mid, cy), Align2::LEFT_CENTER, mid_s, font.clone(), fg);
+                        p.text(pos2(x_aft, cy), Align2::LEFT_CENTER, hexs(aft), font.clone(), ctx_c);
+                        p.text(pos2(hx + hw + 16.0, cy), Align2::LEFT_CENTER, asc, font.clone(), fd);
                         if r.clicked() {
                             t.finds[fc].sel = i;
                             jump = Some((o, plen as u64));
