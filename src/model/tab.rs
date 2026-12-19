@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fs::{File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}};
 use crate::util::{CH, FMT, rd, wr};
-use crate::ui::blk::Blk;
+use crate::ui::dialogs::select_block::Blk;
 use super::{Dels, Op, Seg, Src, FindRes};
 
 #[derive(Default)]

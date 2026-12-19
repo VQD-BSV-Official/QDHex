@@ -26,19 +26,19 @@
 
 ## Project Structure
 <p align="center">
-  <img src="./logo/QDHex-No.png" width="79">
-  <img src="./logo/QDHex2-No.png" width="79">
+  <img src="./assets/logo/qdhex-transparent.png" width="79">
+  <img src="./assets/logo/qdhex2-transparent.png" width="79">
 </p>
 
 <p align="center">
-  <img src="./img/mockup.png">
+  <img src="./docs/images/mockup.png">
 </p>
 
 
 
 | Unknown Byte Search |
 |:---:|
-| <img src="./img/find.png" width="300"> |
+| <img src="./docs/images/find.png" width="300"> |
 
 
 
@@ -50,8 +50,8 @@ QDHex/
 ├── Cargo.lock, Cargo.toml     # Dependencies and configuration
 ├── LICENSE, README.md         # License and documentation
 │
-├── icons/                     # UI icons
-├── logo/                      # Project logos
+├── assets/icons/                     # UI icons
+├── assets/logo/                      # Project logos
 │
 └── src/                     
     ├── main.rs                # Entry point, window initialization, and load_icon
@@ -69,7 +69,7 @@ QDHex/
         ├── mod.rs             # eframe::App::update
         ├── widgets.rs         # tbtn, mi, rtab, bar_frame, THEMES...
         ├── grid.rs            # 
-        ├── blk.rs             # Select Block dialog
+        ├── dialogs/select_block.rs             # Select Block dialog
         └── disk.rs            # Disk dialogs (DiskDlg, SecDlg)
 
 ```

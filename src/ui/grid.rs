@@ -228,7 +228,7 @@ impl Tab {
         egui::popup_below_widget(ui, eh, &er, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             menu_w(ui, MENU_W);
             for (i, e) in ENC.iter().enumerate() {
-                let ico = (self.enc == i).then(|| egui::include_image!("../../icons/check.svg"));
+                let ico = (self.enc == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
                 if mi(ui, ico, e.0, "") {
                     self.enc = i;
                 }

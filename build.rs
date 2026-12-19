@@ -1,6 +1,6 @@
 fn main() {
     let mut res = winres::WindowsResource::new();
-    res.set_icon("./logo/icon.ico");
+    res.set_icon("./assets/logo/qdhex.ico");
 
     res.set("FileDescription", "Hex Editor Tool");
     res.set("ProductName", "QDHex");

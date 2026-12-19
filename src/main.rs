@@ -53,7 +53,7 @@ fn main() -> eframe::Result {
 
 fn load_icon() -> egui::IconData {
     let img = image::load_from_memory_with_format(
-        include_bytes!("../logo/icon.ico"),
+        include_bytes!("../assets/logo/qdhex.ico"),
         image::ImageFormat::Ico,
     )
     .expect("Không đọc được icon")

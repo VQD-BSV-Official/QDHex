@@ -4,13 +4,13 @@ use crate::util::{ENC, FMT, decode, inspect, off};
 use crate::app::App;
 
 const CTX: usize = 3; // số byte hiện thêm trước và sau mỗi kết quả Find All
-pub(crate) mod blk;
+pub(crate) mod dialogs;
 pub(crate) mod compare;
 pub(crate) mod disk;
 mod grid;
 mod widgets;
 
-use blk::Blk;
+use dialogs::select_block::{self, Blk};
 use widgets::{MENU_W, bar_frame, tbtn, tbtn_en, vsep, menu_w, mi, msep, mt, rtab, short};
 pub(crate) use widgets::THEMES;
 
@@ -80,54 +80,54 @@ impl eframe::App for App {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 ui.menu_button("File", |ui| {
                     menu_w(ui, MENU_W);
-                    nw |= mi(ui, Some(egui::include_image!("../../icons/new.svg")), "New", "Ctrl+N");
-                    open |= mi(ui, Some(egui::include_image!("../../icons/open.svg")), "Open", "Ctrl+O");
-                    dsk |= mi(ui, Some(egui::include_image!("../../icons/disk.svg")), "Open disk…", "Ctrl+Shift+D");
-                    img |= mi(ui, Some(egui::include_image!("../../icons/image.svg")), "Open disk image…", "Ctrl+Shift+I");
-                    save |= mi(ui, Some(egui::include_image!("../../icons/save.svg")), "Save", "Ctrl+S");
-                    sas |= mi(ui, Some(egui::include_image!("../../icons/save.svg")), "Save As", "Ctrl+Shift+S");
+                    nw |= mi(ui, Some(egui::include_image!("../../assets/icons/new.svg")), "New", "Ctrl+N");
+                    open |= mi(ui, Some(egui::include_image!("../../assets/icons/open.svg")), "Open", "Ctrl+O");
+                    dsk |= mi(ui, Some(egui::include_image!("../../assets/icons/disk.svg")), "Open disk…", "Ctrl+Shift+D");
+                    img |= mi(ui, Some(egui::include_image!("../../assets/icons/image.svg")), "Open disk image…", "Ctrl+Shift+I");
+                    save |= mi(ui, Some(egui::include_image!("../../assets/icons/save.svg")), "Save", "Ctrl+S");
+                    sas |= mi(ui, Some(egui::include_image!("../../assets/icons/save.svg")), "Save As", "Ctrl+Shift+S");
                     msep(ui);
-                    cls |= mi(ui, Some(egui::include_image!("../../icons/close.svg")), "Close tab", "Ctrl+W");
+                    cls |= mi(ui, Some(egui::include_image!("../../assets/icons/close.svg")), "Close tab", "Ctrl+W");
                     msep(ui);
-                    exit |= mi(ui, Some(egui::include_image!("../../icons/exit.svg")), "Exit", "Alt+F4");
+                    exit |= mi(ui, Some(egui::include_image!("../../assets/icons/exit.svg")), "Exit", "Alt+F4");
                 });
                 ui.menu_button("Edit", |ui| {
                     menu_w(ui, MENU_W);
-                    if mi(ui, Some(egui::include_image!("../../icons/undo.svg")), "Undo", "Ctrl+Z") {
+                    if mi(ui, Some(egui::include_image!("../../assets/icons/undo.svg")), "Undo", "Ctrl+Z") {
                         if let Some(t) = self.tabs.get_mut(self.cur) {
                             t.undo();
                         }
                     }
-                    if mi(ui, Some(egui::include_image!("../../icons/redo.svg")), "Redo", "Ctrl+Y") {
+                    if mi(ui, Some(egui::include_image!("../../assets/icons/redo.svg")), "Redo", "Ctrl+Y") {
                         if let Some(t) = self.tabs.get_mut(self.cur) {
                             t.redo();
                         }
                     }
                     msep(ui);
-                    if mi(ui, Some(egui::include_image!("../../icons/copy.svg")), "Copy hex", "Ctrl+C") {
+                    if mi(ui, Some(egui::include_image!("../../assets/icons/copy.svg")), "Copy hex", "Ctrl+C") {
                         if let Some(t) = self.tabs.get(self.cur) {
                             ctx.copy_text(t.copy());
                         }
                     }
-                    pst |= mi(ui, Some(egui::include_image!("../../icons/paste.svg")), "Paste hex", "Ctrl+V");
+                    pst |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), "Paste hex", "Ctrl+V");
                     del |= mi(ui, None, "Delete", "Del");
                     msep(ui);
                     sall |= mi(ui, None, "Select all", "Ctrl+A");
                     sblk |= mi(ui, None, "Select block…", "Ctrl+E");
                     msep(ui);
-                    ff |= mi(ui, Some(egui::include_image!("../../icons/find.svg")), "Find…", "Ctrl+F");
+                    ff |= mi(ui, Some(egui::include_image!("../../assets/icons/find.svg")), "Find…", "Ctrl+F");
                     f3n |= mi(ui, None, "Find next", "F3");
                     f3p |= mi(ui, None, "Find previous", "Shift+F3");
                     msep(ui);
-                    goto |= mi(ui, Some(egui::include_image!("../../icons/goto.svg")), "Go to", "Ctrl+G");
+                    goto |= mi(ui, Some(egui::include_image!("../../assets/icons/goto.svg")), "Go to", "Ctrl+G");
                     msep(ui);
-                    cmp_open |= mi(ui, Some(egui::include_image!("../../icons/compare.svg")), "Compare files…", "");
+                    cmp_open |= mi(ui, Some(egui::include_image!("../../assets/icons/compare.svg")), "Compare files…", "");
                 });
                 ui.menu_button("View", |ui| {
                     menu_w(ui, MENU_W);
                     mt(ui, "Theme", true);
                     for (i, n) in THEMES.iter().enumerate() {
-                        let ico = (self.theme == i).then(|| egui::include_image!("../../icons/check.svg"));
+                        let ico = (self.theme == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
                         if mi(ui, ico, n.0, "") {
                             self.theme = i;
                             ui.ctx().set_theme(n.1);
@@ -136,7 +136,7 @@ impl eframe::App for App {
                     msep(ui);
                     mt(ui, "Offset format", true);
                     for (i, f) in FMT.iter().enumerate() {
-                        let ico = (self.fmt == i).then(|| egui::include_image!("../../icons/check.svg"));
+                        let ico = (self.fmt == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
                         if mi(ui, ico, f.0, "") {
                             self.fmt = i;
                         }
@@ -144,13 +144,13 @@ impl eframe::App for App {
                     msep(ui);
                     mt(ui, "Text encoding", true);
                     for (i, e) in ENC.iter().enumerate() {
-                        let ico = (self.enc == i).then(|| egui::include_image!("../../icons/check.svg"));
+                        let ico = (self.enc == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
                         if mi(ui, ico, e.0, "") {
                             self.enc = i;
                         }
                     }
                     msep(ui);
-                    let ico = (!self.hide_insp).then(|| egui::include_image!("../../icons/check.svg"));
+                    let ico = (!self.hide_insp).then(|| egui::include_image!("../../assets/icons/check.svg"));
                     if mi(ui, ico, "Data inspector", "") {
                         self.hide_insp = !self.hide_insp;
                     }
@@ -165,36 +165,36 @@ impl eframe::App for App {
         egui::TopBottomPanel::top("tool").frame(bar_frame(ctx, 5)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                nw |= tbtn(ui, egui::include_image!("../../icons/new.svg"), "New (Ctrl+N)", 30.0, 20.0);
-                open |= tbtn(ui, egui::include_image!("../../icons/open.svg"), "Open (Ctrl+O)", 30.0, 20.0);
-                save |= tbtn(ui, egui::include_image!("../../icons/save.svg"), "Save (Ctrl+S)", 30.0, 20.0);
+                nw |= tbtn(ui, egui::include_image!("../../assets/icons/new.svg"), "New (Ctrl+N)", 30.0, 20.0);
+                open |= tbtn(ui, egui::include_image!("../../assets/icons/open.svg"), "Open (Ctrl+O)", 30.0, 20.0);
+                save |= tbtn(ui, egui::include_image!("../../assets/icons/save.svg"), "Save (Ctrl+S)", 30.0, 20.0);
                 vsep(ui);
-                dsk |= tbtn(ui, egui::include_image!("../../icons/disk.svg"), "Open disk (Ctrl+Shift+D)", 30.0, 20.0);
-                img |= tbtn(ui, egui::include_image!("../../icons/image.svg"), "Open disk image (Ctrl+Shift+I)", 30.0, 20.0);
+                dsk |= tbtn(ui, egui::include_image!("../../assets/icons/disk.svg"), "Open disk (Ctrl+Shift+D)", 30.0, 20.0);
+                img |= tbtn(ui, egui::include_image!("../../assets/icons/image.svg"), "Open disk image (Ctrl+Shift+I)", 30.0, 20.0);
                 vsep(ui);
                 let (cu, cr, has) = self.tabs.get(self.cur).map_or((false, false, false), |t| (!t.undo.is_empty(), !t.redo.is_empty(), true));
-                if tbtn_en(ui, egui::include_image!("../../icons/undo.svg"), "Undo (Ctrl+Z)", 30.0, 20.0, cu) {
+                if tbtn_en(ui, egui::include_image!("../../assets/icons/undo.svg"), "Undo (Ctrl+Z)", 30.0, 20.0, cu) {
                     if let Some(t) = self.tabs.get_mut(self.cur) {
                         t.undo();
                     }
                 }
-                if tbtn_en(ui, egui::include_image!("../../icons/redo.svg"), "Redo (Ctrl+Y)", 30.0, 20.0, cr) {
+                if tbtn_en(ui, egui::include_image!("../../assets/icons/redo.svg"), "Redo (Ctrl+Y)", 30.0, 20.0, cr) {
                     if let Some(t) = self.tabs.get_mut(self.cur) {
                         t.redo();
                     }
                 }
                 vsep(ui);
-                if tbtn_en(ui, egui::include_image!("../../icons/copy.svg"), "Copy hex (Ctrl+C)", 30.0, 20.0, has) {
+                if tbtn_en(ui, egui::include_image!("../../assets/icons/copy.svg"), "Copy hex (Ctrl+C)", 30.0, 20.0, has) {
                     if let Some(t) = self.tabs.get(self.cur) {
                         ctx.copy_text(t.copy());
                     }
                 }
-                pst |= tbtn_en(ui, egui::include_image!("../../icons/paste.svg"), "Paste hex (Ctrl+V)", 30.0, 20.0, has);
+                pst |= tbtn_en(ui, egui::include_image!("../../assets/icons/paste.svg"), "Paste hex (Ctrl+V)", 30.0, 20.0, has);
                 vsep(ui);
-                goto |= tbtn(ui, egui::include_image!("../../icons/goto.svg"), "Go to (Ctrl+G)", 30.0, 20.0);
-                ff |= tbtn(ui, egui::include_image!("../../icons/find.svg"), "Find (Ctrl+F)", 30.0, 20.0);
+                goto |= tbtn(ui, egui::include_image!("../../assets/icons/goto.svg"), "Go to (Ctrl+G)", 30.0, 20.0);
+                ff |= tbtn(ui, egui::include_image!("../../assets/icons/find.svg"), "Find (Ctrl+F)", 30.0, 20.0);
                 vsep(ui);
-                cmp_open |= tbtn(ui, egui::include_image!("../../icons/compare.svg"), "Compare files", 30.0, 20.0);
+                cmp_open |= tbtn(ui, egui::include_image!("../../assets/icons/compare.svg"), "Compare files", 30.0, 20.0);
             });
         });
         let mut kill = None;
@@ -234,7 +234,7 @@ impl eframe::App for App {
                             if xr.hovered() {
                                 p.rect_filled(xrect, 4.0, fg.gamma_multiply(0.18));
                             }
-                            egui::Image::new(egui::include_image!("../../icons/close.svg"))
+                            egui::Image::new(egui::include_image!("../../assets/icons/close.svg"))
                                 .tint(fg)
                                 .paint_at(ui, Rect::from_center_size(xrect.center(), Vec2::splat(12.0)));
                             if xr.clicked() || r.middle_clicked() {
@@ -255,7 +255,7 @@ impl eframe::App for App {
                             }
                         }
                         vsep(ui);
-                        if tbtn(ui, egui::include_image!("../../icons/plus.svg"), "New tab (Ctrl+N)", 26.0, 16.0) {
+                        if tbtn(ui, egui::include_image!("../../assets/icons/plus.svg"), "New tab (Ctrl+N)", 26.0, 16.0) {
                             nw = true;
                         }
                     });
@@ -585,7 +585,7 @@ impl eframe::App for App {
             }
             if let Some(mut b) = t.blk.take() {
                 let mx = t.maxsel();
-                let (keep, ok) = blk::show(ctx, &mut b, mx);
+                let (keep, ok) = select_block::show(ctx, &mut b, mx);
                 let done = ok && b.range(mx).map(|(s, e)| (t.anc, t.sel, t.nib, t.top) = (s, e, None, (s / 16).saturating_sub(1))).is_ok();
                 if !done && keep && !ctx.input(|i| i.key_pressed(Key::Escape)) {
                     t.blk = Some(b);

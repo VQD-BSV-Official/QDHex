@@ -118,7 +118,7 @@ pub(crate) fn rtab(ui: &mut egui::Ui, label: &str, on: bool, id: usize) -> (bool
     if xr.hovered() {
         p.rect_filled(xrect, 4.0, fg.gamma_multiply(0.18));
     }
-    egui::Image::new(egui::include_image!("../../icons/close.svg"))
+    egui::Image::new(egui::include_image!("../../assets/icons/close.svg"))
         .tint(fg)
         .paint_at(ui, Rect::from_center_size(xrect.center(), Vec2::splat(12.0)));
     (r.clicked(), xr.clicked() || r.middle_clicked())
