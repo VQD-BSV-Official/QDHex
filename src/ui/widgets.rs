@@ -79,6 +79,37 @@ pub(crate) fn mi(ui: &mut egui::Ui, ico: Option<egui::ImageSource<'static>>, tex
     c
 }
 
+// dòng submenu trong dropdown: nhãn ..... giá trị ⏵
+pub(crate) fn msub(ui: &mut egui::Ui, text: &str, val: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let (sel_bg, sel_fg, fg, dim) = {
+        let v = ui.visuals();
+        (v.selection.bg_fill, v.selection.stroke.color, v.text_color(), v.weak_text_color())
+    };
+    let r = ui
+        .scope(|ui| {
+            ui.spacing_mut().interact_size.y = 30.0;
+            let w = &mut ui.visuals_mut().widgets;
+            w.open.weak_bg_fill = w.hovered.weak_bg_fill; // submenu đang mở, chuột ở trong nó
+            for s in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+                s.bg_stroke = egui::Stroke::NONE;
+                s.expansion = 0.0;
+                s.corner_radius = 5.0.into();
+            }
+            w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+            (w.hovered.weak_bg_fill, w.active.weak_bg_fill, w.hovered.fg_stroke.color) = (sel_bg, sel_bg, sel_fg);
+            ui.menu_button("", |ui| {
+                menu_w(ui, 200.0);
+                add(ui)
+            })
+            .response
+        })
+        .inner;
+    let (f, d) = if r.hovered() { (sel_fg, sel_fg.gamma_multiply(0.75)) } else { (fg, dim) };
+    let p = ui.painter();
+    p.text(pos2(r.rect.left() + 36.0, r.rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(14.0), f);
+    p.text(pos2(r.rect.right() - 26.0, r.rect.center().y), Align2::RIGHT_CENTER, val, FontId::proportional(13.0), d);
+}
+
 // vạch ngăn nhóm trong dropdown
 pub(crate) fn msep(ui: &mut egui::Ui) {
     let w = ui.available_width();

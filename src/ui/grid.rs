@@ -204,9 +204,9 @@ impl Tab {
         let got = want;
         self.err = e;
 
-        // encoding nhiều byte: giải mã cả cửa sổ, đọc lùi/tiến vài byte để ký tự bị cắt ngang hàng vẫn đúng
+        // UTF-8 (nhiều byte): giải mã cả cửa sổ, đọc lùi/tiến vài byte để ký tự bị cắt ngang hàng vẫn đúng
         let pre = start.min(4) as usize;
-        let cells = (1..=3).contains(&self.enc).then(|| decode(&self.bytes(start - pre as u64, pre + want + 4), self.enc));
+        let cells = (self.enc == 1).then(|| decode(&self.bytes(start - pre as u64, pre + want + 4), self.enc));
         let p = ui.painter_at(gr);
         let (lo, hi) = (self.sel.min(self.anc), self.sel.max(self.anc));
         let v = ui.visuals();

@@ -1,4 +1,4 @@
-use std::{fs::File, io};
+use std::{fs::File, io, sync::OnceLock};
 
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
@@ -70,27 +70,77 @@ pub(crate) fn pnum(s: &str) -> Option<u64> {
     u64::from_str_radix(d, r).ok()
 }
 
-// (tên đầy đủ trong menu, tên ngắn trên tiêu đề cột); chỉ số: 0 ANSI, 1 UTF-8, 2 UTF-16 LE, 3 UTF-16 BE, 4 Latin-1
+// (tên trong menu, tên ngắn trên tiêu đề cột); chỉ số: 0 ANSI (Windows-1252), 1 UTF-8, 2 OEM (CP437), 3 Mac Roman, 4 EBCDIC (CP037)
 pub(crate) const ENC: [(&str, &str); 5] = [
-    ("Windows ANSI (1252)", "Windows ANSI"),
+    ("Windows (ANSI)", "ANSI"),
     ("UTF-8", "UTF-8"),
-    ("UTF-16 LE", "UTF-16 LE"),
-    ("UTF-16 BE", "UTF-16 BE"),
-    ("Latin-1 (ISO-8859-1)", "Latin-1"),
+    ("DOS/IBM-ASCII (OEM)", "OEM"),
+    ("Macintosh", "Mac"),
+    ("EBCDIC", "EBCDIC"),
 ];
+pub(crate) const EBCDIC: usize = 4;
+
+// bảng ký tự; '\0' = byte không hiển thị được
+// CP437, byte 0x80..=0xFF
+const OEM: &str = "\
+    ÇüéâäàåçêëèïîìÄÅ\
+    ÉæÆôöòûùÿÖÜ¢£¥₧ƒ\
+    áíóúñÑªº¿⌐¬½¼¡«»\
+    ░▒▓│┤╡╢╖╕╣║╗╝╜╛┐\
+    └┴┬├─┼╞╟╚╔╩╦╠═╬╧\
+    ╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀\
+    αßΓπΣσµτΦΘΩδ∞φε∩\
+    ≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
+// Mac OS Roman, byte 0x80..=0xFF
+const MAC: &str = "\
+    ÄÅÇÉÑÖÜáàâäãåçéè\
+    êëíìîïñóòôöõúùûü\
+    †°¢£§•¶ß®©™´¨≠ÆØ\
+    ∞±≤≥¥µ∂∑∏π∫ªºΩæø\
+    ¿¡¬√ƒ≈∆«»…\u{a0}ÀÃÕŒœ\
+    –—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ\
+    ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\
+    \0ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ";
+// EBCDIC CP037, byte 0x00..=0xFF
+const EBC: &str = "\
+    \0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
+    \0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
+    \0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
+    \0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
+    \u{20}\u{a0}âäàáãåçñ¢.<(+|\
+    &éêëèíîïìß!$*);¬\
+    -/ÂÄÀÁÃÅÇÑ¦,%_>?\
+    øÉÊËÈÍÎÏÌ`:#@'=\"\
+    Øabcdefghi«»ðýþ±\
+    °jklmnopqrªºæ¸Æ¤\
+    µ~stuvwxyz¡¿ÐÝÞ®\
+    ^£¥·©§¶¼½¾[]¯¨´×\
+    {ABCDEFGHI\u{ad}ôöòóõ\
+    }JKLMNOPQR¹ûüùúÿ\
+    \\÷STUVWXYZ²ÔÖÒÓÕ\
+    0123456789³ÛÜÙÚ\0";
+
+// bảng của encoding 2..=4 dưới dạng mảng char
+fn tbl(e: usize) -> &'static [char] {
+    static T: [OnceLock<Vec<char>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    T[e - 2].get_or_init(|| [OEM, MAC, EBC][e - 2].chars().collect())
+}
 // Windows-1252 0x80..=0x9F ('.' = không định nghĩa)
 pub(crate) const W1252: [char; 32] = [
     '€', '.', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '.', 'Ž', '.', '.', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›',
     'œ', '.', 'ž', 'Ÿ',
 ];
 
-// ô hiển thị của một byte ở encoding 1 byte (ANSI / Latin-1)
+// ô hiển thị của một byte ở encoding 1 byte
 pub(crate) fn sbyte(b: u8, e: usize) -> char {
-    match b {
-        0x20..=0x7E | 0xA0..=0xFF => b as char,
-        0x80..=0x9F if e == 0 => W1252[(b - 0x80) as usize],
-        _ => '.',
-    }
+    let c = match (e, b) {
+        (2 | 3, 0x80..) => tbl(e)[b as usize - 0x80],
+        (EBCDIC, _) => tbl(e)[b as usize],
+        (0, 0x80..=0x9F) => W1252[b as usize - 0x80],
+        (_, 0x20..=0x7E) | (0 | 1, 0xA0..=0xFF) => b as char,
+        _ => '\0',
+    };
+    if c == '\0' { '.' } else { c }
 }
 
 pub(crate) fn vis(c: char) -> char {
@@ -124,32 +174,6 @@ pub(crate) fn decode(w: &[u8], e: usize) -> Vec<char> {
                 }
             }
         }
-        2 | 3 => {
-            let u = |i: usize| if e == 3 { u16::from_be_bytes([w[i], w[i + 1]]) } else { u16::from_le_bytes([w[i], w[i + 1]]) } as u32;
-            while i < w.len() {
-                if i + 1 >= w.len() {
-                    v.push('.');
-                    break;
-                }
-                let x = u(i);
-                let (c, n) = if (0xD800..0xDC00).contains(&x) && i + 3 < w.len() && (0xDC00..0xE000).contains(&u(i + 2)) {
-                    (char::from_u32(0x10000 + ((x - 0xD800) << 10) + (u(i + 2) - 0xDC00)), 4)
-                } else {
-                    (char::from_u32(x), 2)
-                };
-                match c {
-                    Some(c) => {
-                        // ký tự nằm ở byte thấp của đơn vị đầu: byte 0 với LE, byte 1 với BE
-                        let k = (e == 3) as usize;
-                        v.extend(std::iter::repeat('·').take(k));
-                        v.push(vis(c));
-                        v.extend(std::iter::repeat('·').take(n - 1 - k));
-                    }
-                    None => v.extend(['.', '.']),
-                }
-                i += n;
-            }
-        }
         _ => v.extend(w.iter().map(|&b| sbyte(b, e))),
     }
     v
@@ -157,25 +181,18 @@ pub(crate) fn decode(w: &[u8], e: usize) -> Vec<char> {
 
 // ký tự -> byte theo encoding; false nếu encoding không biểu diễn được
 pub(crate) fn enc_char(c: char, e: usize, out: &mut Vec<u8>) -> bool {
-    match e {
-        1 => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
-        2 | 3 => {
-            for u in c.encode_utf16(&mut [0; 2]) {
-                out.extend_from_slice(&if e == 2 { u.to_le_bytes() } else { u.to_be_bytes() });
-            }
+    let x = c as u32;
+    let b = match e {
+        1 => {
+            out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+            return true;
         }
-        _ => {
-            let x = c as u32;
-            if x < 0x80 || (0xA0..=0xFF).contains(&x) || (e == 4 && x <= 0xFF) {
-                out.push(x as u8);
-            } else if let (0, Some(i)) = (e, W1252.iter().position(|&k| k == c)) {
-                out.push(0x80 + i as u8);
-            } else {
-                return false;
-            }
-        }
-    }
-    true
+        0 if x < 0x80 || (0xA0..=0xFF).contains(&x) => Some(x as u8),
+        0 => W1252.iter().position(|&k| k == c).map(|i| 0x80 + i as u8),
+        2 | 3 if x < 0x80 => Some(x as u8),
+        _ => tbl(e).iter().position(|&k| k == c && c != '\0').map(|i| if e == EBCDIC { i as u8 } else { 0x80 + i as u8 }),
+    };
+    b.map(|b| out.push(b)).is_some()
 }
 
 // (byte, ký tự đầu tiên không biểu diễn được)

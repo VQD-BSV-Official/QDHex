@@ -1,4 +1,4 @@
-use crate::util::{CAP, CH, ENC, enc_str, parse_hex_w};
+use crate::util::{CAP, CH, EBCDIC, ENC, enc_str, parse_hex_w};
 use super::Tab;
 
 // mẫu tìm kiếm: m[i] = 0xFF byte cố định, 0 = ?? ; a = vị trí byte cố định đầu tiên
@@ -6,16 +6,30 @@ pub(crate) struct Pat {
     pub(crate) b: Vec<u8>,
     pub(crate) m: Vec<u8>,
     pub(crate) ci: bool, // không phân biệt hoa/thường (b đã hạ về chữ thường)
+    pub(crate) eb: bool, // chữ hoa/thường theo EBCDIC thay vì ASCII
     pub(crate) a: usize,
 }
 
 impl Pat {
-    pub(crate) fn new(b: Vec<u8>, m: Vec<u8>, ci: bool) -> Option<Pat> {
+    pub(crate) fn new(b: Vec<u8>, m: Vec<u8>, ci: bool, eb: bool) -> Option<Pat> {
         let a = m.iter().position(|&x| x != 0)?;
-        Some(Pat { b, m, ci, a })
+        Some(Pat { b, m, ci, eb, a })
     }
     pub(crate) fn eq(&self, s: &[u8]) -> bool {
         s.iter().zip(&self.b).zip(&self.m).all(|((x, p), m)| x & m == *p)
+    }
+}
+
+// hạ chữ hoa về chữ thường; EBCDIC: chữ hoa = chữ thường | 0x40
+fn fold(b: &mut [u8], eb: bool) {
+    if eb {
+        for x in b {
+            if matches!(*x, 0xC1..=0xC9 | 0xD1..=0xD9 | 0xE2..=0xE9) {
+                *x &= 0xBF;
+            }
+        }
+    } else {
+        b.make_ascii_lowercase();
     }
 }
 
@@ -37,12 +51,13 @@ pub(crate) struct FindDlg {
     pub(crate) hex: bool,
     pub(crate) up: bool,
     pub(crate) case: bool,
+    pub(crate) wide: bool, // tìm text dạng UTF-16 LE, bỏ qua encoding của cột text
     pub(crate) msg: Option<(String, bool)>, // (nội dung, là lỗi)
 }
 
 impl Default for FindDlg {
     fn default() -> Self {
-        FindDlg { open: false, focus: false, text: String::new(), hex: true, up: false, case: false, msg: None }
+        FindDlg { open: false, focus: false, text: String::new(), hex: true, up: false, case: false, wide: false, msg: None }
     }
 }
 
@@ -57,19 +72,24 @@ impl FindDlg {
             let label = w.iter().map(|x| x.map_or("??".into(), |x| format!("{x:02X}"))).collect::<Vec<_>>().join(" ");
             let b = w.iter().map(|x| x.unwrap_or(0)).collect();
             let m = w.iter().map(|x| if x.is_some() { 0xFF } else { 0 }).collect();
-            Ok((Pat::new(b, m, false).ok_or(nofix)?, label))
+            Ok((Pat::new(b, m, false, false).ok_or(nofix)?, label))
         } else {
             let ci = !self.case;
-            let (mut b, bad) = enc_str(&self.text, e);
+            let (mut b, bad) = if self.wide {
+                (self.text.encode_utf16().flat_map(u16::to_le_bytes).collect(), None)
+            } else {
+                enc_str(&self.text, e)
+            };
             if let Some(c) = bad {
                 return Err(format!("'{c}' can't be encoded in {}", ENC[e].1));
             }
+            let eb = e == EBCDIC && !self.wide;
             if ci {
-                b.make_ascii_lowercase();
+                fold(&mut b, eb);
             }
-            let tag = if matches!(e, 2 | 3) { format!(" [{}]", ENC[e].1) } else { String::new() };
+            let tag = if self.wide { " [UTF-16 LE]" } else { "" };
             let m = vec![0xFF; b.len()];
-            Ok((Pat::new(b, m, ci).ok_or(nofix)?, format!("\"{}\"{tag}", self.text)))
+            Ok((Pat::new(b, m, ci, eb).ok_or(nofix)?, format!("\"{}\"{tag}", self.text)))
         }
     }
 }
@@ -84,7 +104,7 @@ impl Tab {
         let n = (CH + m as u64 - 1).min(self.len - c) as usize;
         let mut b = self.chunk(c, n);
         if pat.ci {
-            b.make_ascii_lowercase();
+            fold(&mut b, pat.eb);
         }
         let (mut v, a) = (vec![], pat.a);
         for i in 0..=(n - m) {

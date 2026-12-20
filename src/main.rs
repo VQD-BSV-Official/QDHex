@@ -28,7 +28,7 @@ fn main() -> eframe::Result {
                 let get = |k: &str| s.get_string(k).and_then(|v| v.parse::<usize>().ok());
                 app.theme = get("theme").filter(|&t| t < ui::THEMES.len()).unwrap_or(0);
                 app.fmt = get("fmt").filter(|&f| f < 3).unwrap_or(0);
-                app.enc = get("enc").filter(|&e| e < 5).unwrap_or(0);
+                app.enc = get("enc2").filter(|&e| e < util::ENC.len()).unwrap_or(0); // "enc2": chỉ số cũ (UTF-16, Latin-1) không còn hợp lệ
                 app.hide_insp = s.get_string("hide_insp").is_some_and(|v| v == "true");
             }
             cc.egui_ctx.set_theme(ui::THEMES[app.theme].1);

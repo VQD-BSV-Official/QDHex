@@ -11,7 +11,7 @@ mod grid;
 mod widgets;
 
 use dialogs::select_block::{self, Blk};
-use widgets::{MENU_W, bar_frame, tbtn, tbtn_en, vsep, menu_w, mi, msep, mt, rtab, short};
+use widgets::{MENU_W, bar_frame, tbtn, tbtn_en, vsep, menu_w, mi, msep, msub, mt, rtab, short};
 pub(crate) use widgets::THEMES;
 
 impl eframe::App for App {
@@ -19,7 +19,7 @@ impl eframe::App for App {
     fn save(&mut self, s: &mut dyn eframe::Storage) {
         s.set_string("theme", self.theme.to_string());
         s.set_string("fmt", self.fmt.to_string());
-        s.set_string("enc", self.enc.to_string());
+        s.set_string("enc2", self.enc.to_string());
         s.set_string("hide_insp", self.hide_insp.to_string());
     }
 
@@ -125,30 +125,31 @@ impl eframe::App for App {
                 });
                 ui.menu_button("View", |ui| {
                     menu_w(ui, MENU_W);
-                    mt(ui, "Theme", true);
-                    for (i, n) in THEMES.iter().enumerate() {
-                        let ico = (self.theme == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
-                        if mi(ui, ico, n.0, "") {
-                            self.theme = i;
-                            ui.ctx().set_theme(n.1);
+                    msub(ui, "Theme", THEMES[self.theme].0, |ui| {
+                        for (i, n) in THEMES.iter().enumerate() {
+                            let ico = (self.theme == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                            if mi(ui, ico, n.0, "") {
+                                self.theme = i;
+                                ui.ctx().set_theme(n.1);
+                            }
                         }
-                    }
-                    msep(ui);
-                    mt(ui, "Offset format", true);
-                    for (i, f) in FMT.iter().enumerate() {
-                        let ico = (self.fmt == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
-                        if mi(ui, ico, f.0, "") {
-                            self.fmt = i;
+                    });
+                    msub(ui, "Offset format", FMT[self.fmt].0, |ui| {
+                        for (i, f) in FMT.iter().enumerate() {
+                            let ico = (self.fmt == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                            if mi(ui, ico, f.0, "") {
+                                self.fmt = i;
+                            }
                         }
-                    }
-                    msep(ui);
-                    mt(ui, "Text encoding", true);
-                    for (i, e) in ENC.iter().enumerate() {
-                        let ico = (self.enc == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
-                        if mi(ui, ico, e.0, "") {
-                            self.enc = i;
+                    });
+                    msub(ui, "Text encoding", ENC[self.enc].1, |ui| {
+                        for (i, e) in ENC.iter().enumerate() {
+                            let ico = (self.enc == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                            if mi(ui, ico, e.0, "") {
+                                self.enc = i;
+                            }
                         }
-                    }
+                    });
                     msep(ui);
                     let ico = (!self.hide_insp).then(|| egui::include_image!("../../assets/icons/check.svg"));
                     if mi(ui, ico, "Data inspector", "") {
@@ -515,7 +516,10 @@ impl eframe::App for App {
                         ui.radio_value(&mut f.up, true, "Up");
                         ui.radio_value(&mut f.up, false, "Down");
                     });
-                    ui.add_enabled(!f.hex, egui::Checkbox::new(&mut f.case, "Match case"));
+                    ui.horizontal(|ui| {
+                        ui.add_enabled(!f.hex, egui::Checkbox::new(&mut f.case, "Match case"));
+                        ui.add_enabled(!f.hex, egui::Checkbox::new(&mut f.wide, "UTF-16 LE"));
+                    });
                     ui.horizontal(|ui| {
                         if ui.button("Find Next").clicked() {
                             act = 1;
