@@ -39,6 +39,7 @@ impl eframe::App for App {
             nw = i.consume_key(Modifiers::COMMAND, Key::N);
             ff = i.consume_key(Modifiers::COMMAND, Key::F);
             sblk = i.consume_key(Modifiers::COMMAND, Key::E);
+            cmp_open = i.consume_key(Modifiers::COMMAND, Key::K);
             dsk = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::D);
             img = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::I);
             sall = !kb && i.consume_key(Modifiers::COMMAND, Key::A); // khi đang gõ trong ô nhập thì Ctrl+A là của ô đó
@@ -121,7 +122,7 @@ impl eframe::App for App {
                     msep(ui);
                     goto |= mi(ui, Some(egui::include_image!("../../assets/icons/goto.svg")), "Go to", "Ctrl+G");
                     msep(ui);
-                    cmp_open |= mi(ui, Some(egui::include_image!("../../assets/icons/compare.svg")), "Compare files…", "");
+                    cmp_open |= mi(ui, Some(egui::include_image!("../../assets/icons/compare.svg")), "Compare files…", "Ctrl+K");
                 });
                 ui.menu_button("View", |ui| {
                     menu_w(ui, MENU_W);
@@ -195,7 +196,7 @@ impl eframe::App for App {
                 goto |= tbtn(ui, egui::include_image!("../../assets/icons/goto.svg"), "Go to (Ctrl+G)", 30.0, 20.0);
                 ff |= tbtn(ui, egui::include_image!("../../assets/icons/find.svg"), "Find (Ctrl+F)", 30.0, 20.0);
                 vsep(ui);
-                cmp_open |= tbtn(ui, egui::include_image!("../../assets/icons/compare.svg"), "Compare files", 30.0, 20.0);
+                cmp_open |= tbtn(ui, egui::include_image!("../../assets/icons/compare.svg"), "Compare files (Ctrl+K)", 30.0, 20.0);
             });
         });
         let mut kill = None;
