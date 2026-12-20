@@ -2,11 +2,22 @@
  > [!IMPORTANT]
 > This software was built by me, at no cost and without outside support. Please respect the effort behind it.
 > **Do not copy the code and pass it off as your own**, e.g. by replacing **Author & Developed by: Vu Quang Dai** with your name. It is open source and you may modify it, but credit is required.
+> - ✍️ ~99% hand-written; the remaining ~1% used AI only to simplify the code
+> -  ⏱️ Many mistakes and countless hours went into getting it right
+> - 🎯 Planned to continue up to **v2.0.0**, then stop (limited funding, research is time-consuming)
 
-- ✍️ ~70% hand-written; the remaining ~30% used AI only to simplify the code
-- ⏱️ Many mistakes and countless hours went into getting it right
-- 🎯 Planned to continue up to **v2.0.0**, then stop (limited funding, research is time-consuming)
+---
+> [!NOTE]
+**```Want to help improve **QDHex**? Contributions are welcome!```**
+> - Open an **Issue** to report bugs, suggest features, or share feedback.
+> - Submit a **Pull Request** with bug fixes, improvements, or new features.
+> - Include relevant details such as steps to reproduce the issue, expected behavior, and error messages.
 
+All contributions, suggestions, and feedback are greatly appreciated.
+Thank you for supporting **QDHex**!
+
+
+---
 ***If this project helps you, consider donating:***
 
 <p align="center">
@@ -23,8 +34,7 @@
 [![egui](https://img.shields.io/badge/egui-GUI-blue?style=for-the-badge&logo=egui&logoColor=white)](https://github.com/emilk/egui)
 
 
-
-## Project Structure
+---
 <p align="center">
   <img src="./assets/logo/qdhex-transparent.png" width="79">
   <img src="./assets/logo/qdhex2-transparent.png" width="79">
@@ -34,15 +44,12 @@
   <img src="./docs/images/mockup.png">
 </p>
 
-
-
 | Unknown Byte Search |
 |:---:|
 | <img src="./docs/images/find.png" width="300"> |
 
 
-
-
+## Project Structure
 ```text
 QDHex/
 │
@@ -73,23 +80,3 @@ QDHex/
         └── disk.rs            # Disk dialogs (DiskDlg, SecDlg)
 
 ```
-
-
-
-
-
-
-
-
-
-
-## Contributing
-
-Want to help improve **QDHex**? Contributions are welcome!
-
-- Open an **Issue** to report bugs, suggest features, or share feedback.
-- Submit a **Pull Request** with bug fixes, improvements, or new features.
-- Include relevant details such as steps to reproduce the issue, expected behavior, and error messages.
-
-All contributions, suggestions, and feedback are greatly appreciated.
-Thank you for supporting **QDHex**!
