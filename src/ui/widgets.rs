@@ -47,22 +47,22 @@ pub(crate) const DARK: Pal = Pal {
 };
 
 pub(crate) const LIGHT: Pal = Pal {
-    strip: c(230, 234, 241),
-    bg: c(255, 255, 255),
-    panel: c(245, 247, 250),
-    raised: c(255, 255, 255),
-    hover: c(235, 240, 248),
-    line: c(220, 225, 234),
-    text: c(29, 36, 48),
-    dim: c(106, 116, 135),
-    faint: c(183, 191, 204),
-    accent: c(45, 108, 223),
-    accent_bg: c(218, 231, 255),
-    accent_fg: c(26, 79, 181),
-    amber: c(184, 110, 0),
-    ctrl: c(138, 63, 192),
-    high: c(12, 138, 128),
-    red: c(200, 40, 55),
+    strip: c(206, 210, 217),
+    bg: c(229, 232, 237),
+    panel: c(218, 222, 229),
+    raised: c(237, 239, 243),
+    hover: c(208, 214, 223),
+    line: c(193, 199, 209),
+    text: c(34, 40, 52),
+    dim: c(88, 98, 116),
+    faint: c(148, 156, 170),
+    accent: c(40, 100, 210),
+    accent_bg: c(190, 208, 242),
+    accent_fg: c(24, 70, 166),
+    amber: c(160, 94, 0),
+    ctrl: c(124, 56, 176),
+    high: c(6, 120, 110),
+    red: c(186, 36, 50),
 };
 
 impl Pal {
@@ -101,20 +101,20 @@ pub(crate) fn apply(ctx: &egui::Context) {
             v.window_fill = p.raised;
             v.extreme_bg_color = p.bg;
             v.faint_bg_color = p.panel;
-            v.window_stroke = Stroke::new(1.0, p.line);
+            v.window_stroke = Stroke::new(1.0_f32, p.line);
             v.window_corner_radius = CornerRadius::same(12);
             v.menu_corner_radius = CornerRadius::same(10);
             let sh = |blur: u8, a: u8| Shadow { offset: [0, 8], blur, spread: 0, color: Color32::from_black_alpha(if dark { a } else { a / 3 }) };
             v.window_shadow = sh(32, 140);
             v.popup_shadow = sh(22, 120);
             v.selection.bg_fill = p.accent_bg;
-            v.selection.stroke = Stroke::new(1.0, p.accent_fg);
+            v.selection.stroke = Stroke::new(1.0_f32, p.accent_fg);
             v.hyperlink_color = p.accent;
 
             let w = &mut v.widgets;
             w.noninteractive.bg_fill = p.panel;
-            w.noninteractive.bg_stroke = Stroke::new(1.0, p.line);
-            w.noninteractive.fg_stroke = Stroke::new(1.0, p.text);
+            w.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.line);
+            w.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text);
             for (st, fill, stroke) in [
                 (&mut w.inactive, p.raised, p.line),
                 (&mut w.hovered, p.hover, p.accent.gamma_multiply(0.6)),
@@ -123,8 +123,8 @@ pub(crate) fn apply(ctx: &egui::Context) {
             ] {
                 st.bg_fill = fill;
                 st.weak_bg_fill = fill;
-                st.bg_stroke = Stroke::new(1.0, stroke);
-                st.fg_stroke = Stroke::new(1.0, p.text);
+                st.bg_stroke = Stroke::new(1.0_f32, stroke);
+                st.fg_stroke = Stroke::new(1.0_f32, p.text);
                 st.corner_radius = CornerRadius::same(7);
                 st.expansion = 0.0;
             }
@@ -160,7 +160,7 @@ pub(crate) fn tbtn(ui: &mut egui::Ui, src: egui::ImageSource<'static>, tip: &str
 pub(crate) fn vsep(ui: &mut egui::Ui) {
     let p = pal(ui);
     let (r, _) = ui.allocate_exact_size(Vec2::new(11.0, 18.0), Sense::hover());
-    ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, p.line));
+    ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0_f32, p.line));
 }
 
 // ───────────── menu dropdown ─────────────
@@ -226,7 +226,7 @@ pub(crate) fn msep(ui: &mut egui::Ui) {
     let p = pal(ui);
     let w = ui.available_width();
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, 9.0), Sense::hover());
-    ui.painter().hline(r.shrink2(Vec2::new(8.0, 0.0)).x_range(), r.center().y, Stroke::new(1.0, p.line));
+    ui.painter().hline(r.shrink2(Vec2::new(8.0, 0.0)).x_range(), r.center().y, Stroke::new(1.0_f32, p.line));
 }
 
 pub(crate) fn mt(ui: &mut egui::Ui, text: &str, weak: bool) {
@@ -290,7 +290,7 @@ pub(crate) fn pbtn(ui: &mut egui::Ui, text: &str, primary: bool) -> bool {
         let f = if r.is_pointer_button_down_on() { p.accent.gamma_multiply(0.8) } else if r.hovered() { p.accent.gamma_multiply(1.0) } else { p.accent.gamma_multiply(0.92) };
         (f, if ui.visuals().dark_mode { c(8, 16, 30) } else { Color32::WHITE }, Stroke::NONE)
     } else {
-        (if r.hovered() { p.hover } else { p.raised }, p.text, Stroke::new(1.0, if r.hovered() { p.accent.gamma_multiply(0.6) } else { p.line }))
+        (if r.hovered() { p.hover } else { p.raised }, p.text, Stroke::new(1.0_f32, if r.hovered() { p.accent.gamma_multiply(0.6) } else { p.line }))
     };
     let pt = ui.painter();
     pt.rect_filled(rect, 8.0, fill);
@@ -307,7 +307,7 @@ pub(crate) fn seg(ui: &mut egui::Ui, id: &str, opts: &[&str], cur: &mut usize) -
     let total = ws.iter().sum::<f32>() + 4.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(total, 28.0), Sense::hover());
     ui.painter().rect_filled(rect, 8.0, p.strip);
-    ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.0, p.line), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.0_f32, p.line), egui::StrokeKind::Inside);
     let (mut x, mut changed) = (rect.left() + 2.0, false);
     for (i, o) in opts.iter().enumerate() {
         let r = Rect::from_min_size(pos2(x, rect.top() + 2.0), Vec2::new(ws[i], 24.0));
@@ -351,12 +351,12 @@ pub(crate) fn chk(ui: &mut egui::Ui, on: &mut bool, text: &str, en: bool) {
     if *on {
         pt.rect_filled(bx, 5.0, p.accent.gamma_multiply(a));
         let k = if ui.visuals().dark_mode { c(8, 16, 30) } else { Color32::WHITE };
-        let s = Stroke::new(2.0, k.gamma_multiply(a));
+        let s = Stroke::new(2.0_f32, k.gamma_multiply(a));
         pt.line_segment([pos2(bx.left() + 4.0, bx.center().y), pos2(bx.left() + 7.0, bx.bottom() - 4.5)], s);
         pt.line_segment([pos2(bx.left() + 7.0, bx.bottom() - 4.5), pos2(bx.right() - 3.5, bx.top() + 4.5)], s);
     } else {
         pt.rect_filled(bx, 5.0, p.strip.gamma_multiply(a));
-        pt.rect_stroke(bx, 5.0, Stroke::new(1.0, if en && r.hovered() { p.accent } else { p.faint.gamma_multiply(a * 1.6) }), egui::StrokeKind::Inside);
+        pt.rect_stroke(bx, 5.0, Stroke::new(1.0_f32, if en && r.hovered() { p.accent } else { p.faint.gamma_multiply(a * 1.6) }), egui::StrokeKind::Inside);
     }
     pt.text(pos2(bx.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(14.0), if en { p.text } else { p.dim.gamma_multiply(a) });
 }

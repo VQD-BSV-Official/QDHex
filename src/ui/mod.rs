@@ -410,7 +410,7 @@ impl eframe::App for App {
                 for (x, name) in [(14.0, "Offset"), (140.0, "Hex"), (140.0 + hw + 20.0, "Text")] {
                     ui.painter().text(pos2(hr.left() + x, hr.center().y), Align2::LEFT_CENTER, name.to_uppercase(), FontId::proportional(11.5), p.dim);
                 }
-                ui.painter().hline(hr.x_range(), hr.bottom(), Stroke::new(1.0, p.line));
+                ui.painter().hline(hr.x_range(), hr.bottom(), Stroke::new(1.0_f32, p.line));
                 if n == 0 && done {
                     ui.label(RichText::new("No matches").color(p.dim));
                 }
@@ -728,7 +728,7 @@ impl eframe::App for App {
                     });
                 });
                 ui.add_space(6.0);
-                Frame::new().fill(p.bg).stroke(Stroke::new(1.0, p.line)).corner_radius(10).inner_margin(Margin::same(4)).show(ui, |ui| {
+                Frame::new().fill(p.bg).stroke(Stroke::new(1.0_f32, p.line)).corner_radius(10).inner_margin(Margin::same(4)).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let w = ui.available_width();
                     for (i, (k, v)) in inspect(&d, *be).into_iter().enumerate() {
@@ -784,7 +784,7 @@ impl eframe::App for App {
             let b = Rect::from_center_size(r.center(), Vec2::new(380.0, 160.0));
             pt.rect_filled(b, 16.0, p.raised);
             let pts = [b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom(), b.left_top()];
-            pt.extend(egui::Shape::dashed_line(&pts, Stroke::new(2.0, c), 8.0, 6.0));
+            pt.extend(egui::Shape::dashed_line(&pts, Stroke::new(2.0_f32, c), 8.0, 6.0));
             pt.text(b.center() - Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Drop files to open", FontId::proportional(18.0), c);
             pt.text(b.center() + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "Each file opens in its own tab", FontId::proportional(13.0), p.dim);
         }
