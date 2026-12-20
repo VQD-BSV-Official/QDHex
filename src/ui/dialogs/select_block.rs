@@ -1,6 +1,5 @@
 // hộp thoại Select block: 3 ô Start / End / Length liên động + radio Hex / Dec / Oct
 use eframe::egui::{self, Color32, Key};
-use crate::util::pnum;
 
 pub(crate) struct Blk {
     pub(crate) start: String,
@@ -10,14 +9,19 @@ pub(crate) struct Blk {
     pub(crate) focus: bool,
 }
 
-// số có tiền tố 0x / 0o thì theo tiền tố, không thì theo hệ đang chọn
+// hệ do radio quyết định; chỉ chấp nhận tiền tố trùng hệ (0x cho Hex, 0o cho Oct), tiền tố khác = sai
 fn parse(base: u32, s: &str) -> Option<u64> {
     let t = s.trim().replace('_', "").to_lowercase();
-    if t.starts_with("0x") || t.starts_with("0o") {
-        pnum(&t)
-    } else {
-        u64::from_str_radix(&t, base).ok()
+    let d = match base {
+        16 => t.strip_prefix("0x"),
+        8 => t.strip_prefix("0o"),
+        _ => None,
     }
+    .unwrap_or(&t);
+    if d.starts_with('+') {
+        return None; // from_str_radix nhận '+'
+    }
+    u64::from_str_radix(d, base).ok()
 }
 
 fn fmt(base: u32, n: u64) -> String {
@@ -62,7 +66,7 @@ impl Blk {
         Ok((s, e))
     }
 
-    // đổi Start hoặc Length -> tính lại End
+    // đổi Length -> tính lại End (Start cố định)
     fn from_len(&mut self) {
         if let (Some(s), Some(l)) = (self.p(&self.start), self.p(&self.len)) {
             if let Some(e) = l.checked_sub(1).and_then(|l| s.checked_add(l)) {
@@ -71,7 +75,7 @@ impl Blk {
         }
     }
 
-    // đổi End -> tính lại Length
+    // đổi Start hoặc End -> điểm còn lại cố định, tính lại Length; giá trị chưa hợp lệ thì không đụng ô khác
     fn from_end(&mut self) {
         if let (Some(s), Some(e)) = (self.p(&self.start), self.p(&self.end)) {
             if e >= s {
@@ -109,9 +113,9 @@ pub(crate) fn show(ctx: &egui::Context, b: &mut Blk, mx: u64) -> (bool, bool) {
         }
         let r2 = field(ui, "End offset", &mut b.end);
         let r3 = field(ui, "Length (bytes)", &mut b.len);
-        if r1.changed() || r3.changed() {
+        if r3.changed() {
             b.from_len();
-        } else if r2.changed() {
+        } else if r1.changed() || r2.changed() {
             b.from_end();
         }
         lost |= r1.lost_focus() || r2.lost_focus() || r3.lost_focus();
@@ -128,7 +132,7 @@ pub(crate) fn show(ctx: &egui::Context, b: &mut Blk, mx: u64) -> (bool, bool) {
         }
 
         match b.range(mx) {
-            Ok((s, e)) => ui.weak(format!("→ {} – {} · {} bytes. Accepts 0x1F, 0o17 or plain digits.", fmt(b.base, s), fmt(b.base, e), e - s + 1)),
+            Ok((s, e)) => ui.weak(format!("→ {} – {} · {} bytes", fmt(b.base, s), fmt(b.base, e), e - s + 1)),
             Err(m) => ui.colored_label(Color32::LIGHT_RED, m),
         };
         ok = lost && ui.input(|i| i.key_pressed(Key::Enter));
