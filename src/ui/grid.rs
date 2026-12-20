@@ -1,7 +1,19 @@
-use eframe::egui::{self, pos2, Align2, Color32, FontId, Key, Rect, Sense, Vec2};
-use crate::util::{ENC, FMT, RH, decode, enc_char, off, sbyte};
+use eframe::egui::{self, pos2, Align2, CornerRadius, FontId, Key, Rect, Sense, Stroke, StrokeKind, Vec2};
+use crate::util::{ENC, FMT, decode, enc_char, off, sbyte};
 use crate::model::Tab;
-use super::widgets::{MENU_W, menu_w, mi};
+use super::widgets::{MENU_W, menu_w, mi, pal};
+
+const RH: f32 = 24.0; // chiều cao một hàng của lưới hex (compare.rs vẫn dùng util::RH)
+
+// phân loại byte để tô màu: 0 = 00, 1 = in được, 2 = điều khiển, 3 = >= 0x80
+fn cls(b: u8) -> u8 {
+    match b {
+        0 => 0,
+        0x20..=0x7E => 1,
+        0x80..=0xFF => 3,
+        _ => 2,
+    }
+}
 
 impl Tab {
     pub(crate) fn grid(&mut self, ui: &mut egui::Ui, lock: bool) {
@@ -14,25 +26,13 @@ impl Tab {
         let dw = off(self.len.saturating_sub(1), self.fmt, 8).len(); // cột offset co giãn theo kích thước file
         let avail = ui.available_rect_before_wrap();
         let sbw = 12.0;
-        let (gx, total) = (avail.left() + 8.0, (self.len + self.untitled as u64).div_ceil(16));
+        let (gx, total) = (avail.left() + 16.0, (self.len + self.untitled as u64).div_ceil(16));
         let rps = if self.ss >= 16 { self.ss / 16 } else { 0 }; // hàng dữ liệu mỗi sector; 0 = không chia sector
-        let hx = gx + (dw as f32 + 2.0) * cw;
+        let hx = gx + (dw as f32 + 2.5) * cw;
         let gap = cw; // khoảng cách thêm giữa byte 07 và 08
         let ax = hx + 50.0 * cw + gap;
         let cx = |c: usize| hx + c as f32 * 3.0 * cw + if c >= 8 { gap } else { 0.0 };
-        let dark = ui.visuals().dark_mode;
-        let rgb = |l: [u8; 3], d: [u8; 3]| {
-            let [r, g, b] = if dark { d } else { l };
-            Color32::from_rgb(r, g, b)
-        };
-        let (hd, off_c, dim, line, bar, bd) = (
-            rgb([0x18, 0x5F, 0xA5], [0x85, 0xB7, 0xEB]), // chữ "Hex", tiêu đề cột 00..0F
-            rgb([0x4F, 0x4F, 0x4A], [0xB4, 0xB4, 0xAE]), // cột offset
-            rgb([0x9A, 0x9A, 0x94], [0x6F, 0x6F, 0x6F]), // byte 00
-            rgb([0xC9, 0xC9, 0xC2], [0x4A, 0x4A, 0x4A]), // vạch chia 8 byte
-            rgb([0xF1, 0xF1, 0xEF], [0x26, 0x26, 0x26]), // nền hàng tiêu đề
-            rgb([0xD9, 0xD9, 0xD4], [0x3A, 0x3A, 0x3A]), // viền dưới hàng tiêu đề
-        );
+        let pl = pal(ui);
         let rows = ((avail.height() / RH) as u64).saturating_sub(1).max(1);
         let vis = |t: u64| slots(t, rows, total, rps).iter().filter(|s| !s.0).count() as u64;
         let mut maxtop = total.saturating_sub(rows);
@@ -207,21 +207,30 @@ impl Tab {
         // UTF-8 (nhiều byte): giải mã cả cửa sổ, đọc lùi/tiến vài byte để ký tự bị cắt ngang hàng vẫn đúng
         let pre = start.min(4) as usize;
         let cells = (self.enc == 1).then(|| decode(&self.bytes(start - pre as u64, pre + want + 4), self.enc));
-        let p = ui.painter_at(gr);
+        let pt = ui.painter_at(avail);
         let (lo, hi) = (self.sel.min(self.anc), self.sel.max(self.anc));
-        let v = ui.visuals();
-        let (fg, selbg) = (v.text_color(), v.selection.bg_fill);
-        let (hl, selc) = (v.selection.stroke.color, (self.sel % 16) as usize);
-        p.rect_filled(Rect::from_min_size(avail.min, Vec2::new(gr.width(), RH)), 0.0, bar);
-        p.hline(avail.left()..=gr.right(), avail.top() + RH, egui::Stroke::new(1.0_f32, bd));
-        p.text(pos2(gx, avail.top()), Align2::LEFT_TOP, &FMT[self.fmt].0[..3], font.clone(), hd);
+        let hover = ui.input(|i| i.pointer.hover_pos()).filter(|h| gr.contains(*h));
+        let selc = (self.sel % 16) as usize;
+
+        // hàng tiêu đề
+        let hdr = Rect::from_min_size(avail.min, Vec2::new(gr.width(), RH));
+        pt.rect_filled(hdr, 0.0, pl.panel);
+        pt.hline(avail.left()..=gr.right(), hdr.bottom(), Stroke::new(1.0, pl.line));
+        let hc = hdr.center().y;
+        pt.text(pos2(gx, hc), Align2::LEFT_CENTER, &FMT[self.fmt].0[..3], font.clone(), if hr.hovered() { pl.accent_fg } else { pl.accent });
+        for c in 0..16usize {
+            let x = cx(c);
+            if c == selc {
+                pt.rect_filled(Rect::from_min_size(pos2(x - cw * 0.25, hdr.top() + 3.0), Vec2::new(2.5 * cw, RH - 6.0)), 4.0, pl.accent_bg);
+            }
+            pt.text(pos2(x, hc), Align2::LEFT_CENTER, format!("{c:02X}"), font.clone(), if c == selc { pl.accent_fg } else { pl.dim });
+        }
         let (eh, ename) = (ui.id().with("enc"), format!("Text · {} ▾", ENC[self.enc].1));
-        let er = ui.interact(
-            Rect::from_min_size(pos2(ax, avail.top()), Vec2::new((ename.chars().count() as f32 + 1.0) * cw, RH)),
-            eh,
-            Sense::click(),
-        );
-        p.text(pos2(ax, avail.top()), Align2::LEFT_TOP, ename, font.clone(), hd);
+        let er = ui.interact(Rect::from_min_size(pos2(ax - 6.0, avail.top()), Vec2::new((ename.chars().count() as f32 + 1.0) * cw, RH)), eh, Sense::click());
+        if er.hovered() {
+            pt.rect_filled(er.rect.shrink2(Vec2::new(0.0, 3.0)), 5.0, pl.hover);
+        }
+        pt.text(pos2(ax, hc), Align2::LEFT_CENTER, ename, font.clone(), pl.accent);
         if er.clicked() {
             ui.memory_mut(|m| m.toggle_popup(eh));
         }
@@ -234,36 +243,40 @@ impl Tab {
                 }
             }
         });
-        p.vline(hx + 23.5 * cw + gap / 2.0, avail.top() + 2.0..=avail.top() + RH - 2.0, egui::Stroke::new(1.0_f32, line));
-        for c in 0..16usize {
-            let x = cx(c);
-            if c == selc {
-                p.rect_filled(Rect::from_min_size(pos2(x - cw * 0.25, avail.top()), Vec2::new(2.5 * cw, RH)), 3.0, selbg);
-            }
-            p.text(pos2(x, avail.top()), Align2::LEFT_TOP, format!("{c:02X}"), font.clone(), if c == selc { hl } else { hd });
-        }
+
+        // bo góc chỉ ở hai đầu vùng chọn để các ô nối liền
+        let rr = |l: bool, r: bool| CornerRadius { nw: if l { 4 } else { 0 }, sw: if l { 4 } else { 0 }, ne: if r { 4 } else { 0 }, se: if r { 4 } else { 0 } };
+        let grp = Stroke::new(1.0, pl.line.gamma_multiply(0.7));
         for (si, &(band, dr)) in sl.iter().enumerate() {
             let y = avail.top() + (si + 1) as f32 * RH;
             if band {
+                // dải tiêu đề sector
                 let ss = self.ss;
-                p.rect_filled(Rect::from_min_size(pos2(avail.left(), y), Vec2::new(gr.width(), RH)), 0.0, bar);
-                p.hline(avail.left()..=gr.right(), y, egui::Stroke::new(1.0_f32, hd.gamma_multiply(0.6)));
+                pt.rect_filled(Rect::from_min_size(pos2(avail.left(), y), Vec2::new(gr.width(), RH)), 0.0, pl.panel);
+                pt.hline(avail.left()..=gr.right(), y, Stroke::new(1.0, pl.accent.gamma_multiply(0.45)));
                 let t = format!("Sector {dr}  ·  {}{}  ·  {ss} bytes", FMT[self.fmt].2, off(dr * ss, self.fmt, dw));
-                p.text(pos2(gx, y + RH / 2.0), Align2::LEFT_CENTER, t, FontId::proportional(13.0), hd);
+                pt.text(pos2(gx, y + RH / 2.0), Align2::LEFT_CENTER, t, FontId::proportional(13.0), pl.accent);
                 continue;
             }
             let o = dr * 16;
             if o >= self.len + self.untitled as u64 {
                 break;
             }
-            let lx = hx + 23.5 * cw + gap / 2.0;
-            p.vline(lx, y + 2.0..=y + RH - 2.0, egui::Stroke::new(1.0_f32, line));
+            let row = Rect::from_min_max(pos2(avail.left(), y), pos2(gr.right(), y + RH));
             let cur = self.sel / 16 == dr;
             if cur {
-                p.rect_filled(Rect::from_min_size(pos2(gx - 4.0, y), Vec2::new(dw as f32 * cw + 8.0, RH)), 3.0, selbg.gamma_multiply(0.55));
+                pt.rect_filled(row, 0.0, pl.accent.gamma_multiply(0.07));
+                pt.rect_filled(Rect::from_min_size(row.min, Vec2::new(2.5, RH)), 0.0, pl.accent);
+            } else if hover.is_some_and(|h| row.contains(h)) {
+                pt.rect_filled(row, 0.0, pl.hover.gamma_multiply(0.45));
+            } else if dr % 2 == 1 {
+                pt.rect_filled(row, 0.0, pl.text.gamma_multiply(0.018));
             }
-            p.text(pos2(gx, y), Align2::LEFT_TOP, off(o, self.fmt, dw), font.clone(), if cur { hl } else { off_c });
-            let (mut asc, mut ax0) = (String::with_capacity(16), ax);
+            // vạch chia nhóm 8 byte và vạch ngăn cột text
+            pt.vline(hx + 23.5 * cw + gap / 2.0, y..=y + RH, grp);
+            pt.vline(ax - cw * 0.9, y..=y + RH, grp);
+            let cy = y + RH / 2.0;
+            pt.text(pos2(gx, cy), Align2::LEFT_CENTER, off(o, self.fmt, dw), font.clone(), if cur { pl.accent_fg } else { pl.dim });
             for c in 0..16u64 {
                 let i = o + c;
                 if i > self.len || (i == self.len && !(self.untitled && i == self.sel)) {
@@ -271,69 +284,76 @@ impl Tab {
                 }
                 let k = ((dr - self.top) * 16 + c) as usize;
                 let b = (k < got).then(|| buf[k]);
+                let md = fl.get(k).copied().unwrap_or(false); // byte đã sửa / chèn
                 let (hxp, axp) = (cx(c as usize), ax + c as f32 * cw);
-                if (lo..=hi).contains(&i) {
-                    let w = (if i == hi || c == 15 { 2.5 } else { 3.0 }) * cw + if c == 7 && i != hi { gap } else { 0.0 }; // nối liền các ô trong vùng chọn
-                    let bg = if i == self.sel { selbg } else { selbg.gamma_multiply(0.55) };
-                    p.rect_filled(Rect::from_min_size(pos2(hxp - cw * 0.25, y), Vec2::new(w, RH)), 0.0, bg);
-                    p.rect_filled(Rect::from_min_size(pos2(axp, y), Vec2::new(cw, RH)), 0.0, bg);
+                let hrect = Rect::from_min_size(pos2(hxp - cw * 0.25, y + 1.0), Vec2::new(2.5 * cw, RH - 2.0));
+                let arect = Rect::from_min_size(pos2(axp, y + 1.0), Vec2::new(cw, RH - 2.0));
+                let insel = (lo..=hi).contains(&i);
+                if md {
+                    pt.rect_filled(hrect, 4.0, pl.amber.gamma_multiply(0.14));
+                    pt.rect_filled(arect, 3.0, pl.amber.gamma_multiply(0.14));
+                }
+                if insel {
+                    let bg = pl.accent.gamma_multiply(if i == self.sel { 0.55 } else { 0.28 });
+                    let (l, rt) = (i == lo || c == 0, i == hi || c == 15);
+                    // nối liền sang ô kế bên (kể cả khoảng gap giữa 07 và 08)
+                    let ext = if i != hi && c != 15 { cw * 0.5 + if c == 7 { gap } else { 0.0 } } else { 0.0 };
+                    pt.rect_filled(Rect::from_min_size(hrect.min, Vec2::new(hrect.width() + ext, hrect.height())), rr(l, rt), bg);
+                    pt.rect_filled(arect, rr(l, rt), bg);
                 }
                 if i == self.sel {
                     // viền sáng ở cột đang nhập, mờ hơn ở cột còn lại
-                    let (hc, ac) = if self.ascii { (hl.gamma_multiply(0.35), hl) } else { (hl, hl.gamma_multiply(0.35)) };
-                    let rc = Rect::from_min_size(pos2(hxp - cw * 0.25, y), Vec2::new(2.5 * cw, RH));
-                    p.rect_stroke(rc, 0.0, egui::Stroke::new(1.0_f32, hc), egui::StrokeKind::Inside);
-                    let ra = Rect::from_min_size(pos2(axp, y), Vec2::new(cw, RH));
-                    p.rect_stroke(ra, 0.0, egui::Stroke::new(1.0_f32, ac), egui::StrokeKind::Inside);
+                    let (hs, asc) = if self.ascii { (0.3, 1.0) } else { (1.0, 0.3) };
+                    pt.rect_stroke(hrect, 4.0, Stroke::new(1.2, pl.accent.gamma_multiply(hs)), StrokeKind::Inside);
+                    pt.rect_stroke(arect, 4.0, Stroke::new(1.2, pl.accent.gamma_multiply(asc)), StrokeKind::Inside);
                 }
+                let editing = i == self.sel && self.nib.is_some();
                 let txt = match (i == self.sel, self.nib, b) {
                     (true, Some(h), _) => format!("{h:X}_"),
                     _ if i >= self.len => String::new(),
                     (_, _, Some(b)) => format!("{b:02X}"),
                     _ => "??".into(),
                 };
-                let col = if fl.get(k).copied().unwrap_or(false) {
-                    Color32::ORANGE
-                } else if b == Some(0) {
-                    dim
-                } else {
-                    fg
+                let kind = b.map_or(1, cls);
+                let col = match kind {
+                    _ if editing => pl.accent_fg,
+                    _ if md => pl.amber,
+                    0 if insel => pl.dim,
+                    0 => pl.faint,
+                    1 => pl.text,
+                    2 => pl.ctrl,
+                    _ => pl.high,
                 };
-                p.text(pos2(hxp, y), Align2::LEFT_TOP, txt, font.clone(), col);
-                let ch = if i >= self.len {
-                    ' '
-                } else if let Some(cs) = &cells {
+                pt.text(pos2(hxp, cy), Align2::LEFT_CENTER, txt, font.clone(), col);
+                if i >= self.len {
+                    continue;
+                }
+                let ch = if let Some(cs) = &cells {
                     cs.get(pre + (i - start) as usize).copied().unwrap_or('.')
                 } else {
                     b.map_or('?', |b| sbyte(b, self.enc))
                 };
-                if (ch as u32) < 0x100 {
-                    if asc.is_empty() {
-                        ax0 = axp;
-                    }
-                    asc.push(ch);
+                // ký tự thật (kể cả chữ có dấu ở UTF-8) dùng màu chữ; chấm thay thế mới mờ theo loại byte
+                let tc = if md {
+                    pl.amber
+                } else if kind == 1 || !matches!(ch, '.' | '·') {
+                    pl.text
+                } else if kind == 0 {
+                    pl.faint
                 } else {
-                    // glyph ngoài Latin-1 có thể rộng khác ô: vẽ riêng từng ô để không lệch cột
-                    if !asc.is_empty() {
-                        p.text(pos2(ax0, y), Align2::LEFT_TOP, std::mem::take(&mut asc), font.clone(), fg);
-                    }
-                    p.text(pos2(axp, y), Align2::LEFT_TOP, ch, font.clone(), fg);
-                }
-            }
-            if !asc.is_empty() {
-                p.text(pos2(ax0, y), Align2::LEFT_TOP, asc, font.clone(), fg);
+                    col.gamma_multiply(0.75)
+                };
+                pt.text(pos2(axp, cy), Align2::LEFT_CENTER, ch, font.clone(), tc);
             }
         }
 
-        let th = 24.0;
-        let ty = sb.top() + (self.top as f64 / maxtop.max(1) as f64) as f32 * (sb.height() - th);
-        let vis = ui.visuals();
-        ui.painter().rect_filled(sb, 0.0, vis.extreme_bg_color);
-        ui.painter().rect_filled(
-            Rect::from_min_size(pos2(sb.left() + 2.0, ty), Vec2::new(sbw - 4.0, th)),
-            3.0,
-            vis.widgets.inactive.bg_fill,
-        );
+        // thanh cuộn mảnh
+        if maxtop > 0 {
+            let th = (sb.height() * rows as f32 / total.max(1) as f32).clamp(28.0, sb.height());
+            let ty = sb.top() + (self.top as f64 / maxtop as f64) as f32 * (sb.height() - th);
+            let act = sr.hovered() || sr.dragged();
+            pt.rect_filled(Rect::from_min_size(pos2(sb.left() + 3.0, ty), Vec2::new(sbw - 6.0, th)), 3.0, if act { pl.dim } else { pl.faint });
+        }
     }
 }
 

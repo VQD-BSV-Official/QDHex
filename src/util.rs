@@ -206,6 +206,18 @@ pub(crate) fn enc_str(s: &str, e: usize) -> (Vec<u8>, Option<char>) {
     (v, bad)
 }
 
+// số thực quá dài -> dạng khoa học gọn để vừa khung Data inspector (chỉ để hiển thị; sao chép vẫn lấy giá trị đầy đủ)
+pub(crate) fn compact_float(v: &str, prec: usize) -> String {
+    if v.chars().count() <= 17 {
+        return v.into();
+    }
+    let Ok(x) = v.parse::<f64>() else { return v.into() };
+    let s = format!("{x:.prec$e}");
+    let Some((m, e)) = s.split_once('e') else { return s };
+    let m = if m.contains('.') { m.trim_end_matches('0').trim_end_matches('.') } else { m };
+    format!("{m}e{e}")
+}
+
 // Data inspector: giải mã tối đa 8 byte tại con trỏ thành các kiểu số; thiếu byte -> "—"
 pub(crate) fn inspect(d: &[u8], be: bool) -> Vec<(&'static str, String)> {
     macro_rules! n {

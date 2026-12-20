@@ -1,7 +1,7 @@
 // so sánh hai file: hộp thoại chọn file, thanh điều khiển, hai khung hex căn hàng, danh sách khác biệt, status
 use eframe::egui::{self, pos2, Align, Align2, Color32, FontId, Key, Layout, Rect, Sense, Stroke, Vec2};
 
-use super::widgets::short;
+use super::widgets::{short, Pal};
 use crate::app::App;
 use crate::model::{Cmp, Kind, Tab, MAXREG};
 use crate::util::{off, pnum, sbyte, vis, FMT, RH};
@@ -282,22 +282,9 @@ pub(crate) fn view(ui: &mut egui::Ui, c: &mut Cmp, ta: &Tab, tb: &Tab, fmt: usiz
     }
 
     let dark = ui.visuals().dark_mode;
-    let rgb = |l: [u8; 3], d: [u8; 3]| {
-        let [r, g, b] = if dark { d } else { l };
-        Color32::from_rgb(r, g, b)
-    };
-    let (hd, off_c, dim, line, bar, bd) = (
-        rgb([0x18, 0x5F, 0xA5], [0x85, 0xB7, 0xEB]), // chữ "Hex", tiêu đề cột
-        rgb([0x4F, 0x4F, 0x4A], [0xB4, 0xB4, 0xAE]), // cột offset
-        rgb([0x9A, 0x9A, 0x94], [0x6F, 0x6F, 0x6F]), // byte 00 và ô trống
-        rgb([0xC9, 0xC9, 0xC2], [0x4A, 0x4A, 0x4A]), // vạch chia 8 byte
-        rgb([0xF1, 0xF1, 0xEF], [0x26, 0x26, 0x26]), // nền hàng tiêu đề
-        rgb([0xD9, 0xD9, 0xD4], [0x3A, 0x3A, 0x3A]), // viền dưới hàng tiêu đề
-    );
-    let (fg, hl) = {
-        let vs = ui.visuals();
-        (vs.text_color(), vs.selection.stroke.color)
-    };
+    let pl = Pal::of(dark);
+    let (hd, off_c, dim, faint, line, bar, bd) = (pl.accent, pl.dim, pl.dim, pl.faint, pl.line, pl.panel, pl.line);
+    let (fg, hl) = (pl.text, pl.accent_fg);
     for s in 0..2usize {
         let x0 = avail.left() + s as f32 * pw;
         let p = ui.painter_at(Rect::from_min_size(pos2(x0, avail.top()), Vec2::new(pw, avail.height())));
@@ -353,11 +340,11 @@ pub(crate) fn view(ui: &mut egui::Ui, c: &mut Cmp, ta: &Tab, tb: &Tab, fmt: usiz
                 }
                 match byte {
                     None => {
-                        p.text(pos2(x, y), Align2::LEFT_TOP, "--", font.clone(), dim);
+                        p.text(pos2(x, y), Align2::LEFT_TOP, "--", font.clone(), faint);
                         txt.push(' ');
                     }
                     Some(b) => {
-                        let col = tc.map_or(if b == 0 { dim } else { fg }, |t| t.1);
+                        let col = tc.map_or(if b == 0 { faint } else { fg }, |t| t.1);
                         p.text(pos2(x, y), Align2::LEFT_TOP, format!("{b:02X}"), font.clone(), col);
                         txt.push(vis(sbyte(b, enc)));
                     }

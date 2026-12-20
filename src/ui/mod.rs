@@ -1,6 +1,6 @@
-use eframe::egui::{self, pos2, Align2, Color32, FontId, Key, Modifiers, Rect, Sense, Vec2};
+use eframe::egui::{self, pos2, Align, Align2, FontId, Frame, Key, Layout, Margin, Modifiers, Rect, RichText, Sense, Stroke, TextStyle, Vec2};
 use std::path::PathBuf;
-use crate::util::{ENC, FMT, decode, inspect, off};
+use crate::util::{ENC, FMT, compact_float, decode, inspect, off};
 use crate::app::App;
 
 const CTX: usize = 3; // số byte hiện thêm trước và sau mỗi kết quả Find All
@@ -11,8 +11,27 @@ mod grid;
 mod widgets;
 
 use dialogs::select_block::{self, Blk};
-use widgets::{MENU_W, bar_frame, tbtn, tbtn_en, vsep, menu_w, mi, msep, msub, mt, rtab, short};
-pub(crate) use widgets::THEMES;
+use widgets::{MENU_W, Pal, bar, caption, chk, menu_w, mi, msep, msub, mt, pbtn, seg, short, tab, tbtn, vsep};
+pub(crate) use widgets::{apply, THEMES};
+
+// nhóm chữ số theo nghìn: 82134 -> "82,134"
+fn grp(n: u64) -> String {
+    let s = n.to_string();
+    let mut o = String::with_capacity(s.len() + s.len() / 3);
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            o.push(',');
+        }
+        o.push(c);
+    }
+    o
+}
+
+// một cặp nhãn / giá trị trên thanh trạng thái
+fn kv(ui: &mut egui::Ui, p: &Pal, k: &str, v: String) {
+    ui.label(RichText::new(k).size(12.5).color(p.dim));
+    ui.label(RichText::new(v).monospace().size(12.5).color(p.text));
+}
 
 impl eframe::App for App {
     // eframe tự gọi định kỳ và khi thoát (cần feature "persistence")
@@ -75,7 +94,8 @@ impl eframe::App for App {
             self.add(p);
         }
 
-        egui::TopBottomPanel::top("menu").frame(bar_frame(ctx, 3)).show(ctx, |ui| {
+        let p = Pal::of(ctx.style().visuals.dark_mode);
+        egui::TopBottomPanel::top("menu").frame(bar(&p, 3)).show(ctx, |ui| {
             egui::menu::bar(ui, |ui| {
                 ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
                 ui.spacing_mut().item_spacing.x = 2.0;
@@ -166,138 +186,106 @@ impl eframe::App for App {
                 });
             });
         });
-        egui::TopBottomPanel::top("tool").frame(bar_frame(ctx, 5)).show(ctx, |ui| {
+        let goto_on = self.tabs.get(self.cur).is_some_and(|t| t.goto.is_some());
+        egui::TopBottomPanel::top("tool").frame(bar(&p, 5)).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                nw |= tbtn(ui, egui::include_image!("../../assets/icons/new.svg"), "New (Ctrl+N)", 30.0, 20.0);
-                open |= tbtn(ui, egui::include_image!("../../assets/icons/open.svg"), "Open (Ctrl+O)", 30.0, 20.0);
-                save |= tbtn(ui, egui::include_image!("../../assets/icons/save.svg"), "Save (Ctrl+S)", 30.0, 20.0);
+                nw |= tbtn(ui, egui::include_image!("../../assets/icons/new.svg"), "New (Ctrl+N)", false, true);
+                open |= tbtn(ui, egui::include_image!("../../assets/icons/open.svg"), "Open (Ctrl+O)", false, true);
+                save |= tbtn(ui, egui::include_image!("../../assets/icons/save.svg"), "Save (Ctrl+S)", false, true);
                 vsep(ui);
-                dsk |= tbtn(ui, egui::include_image!("../../assets/icons/disk.svg"), "Open disk (Ctrl+Shift+D)", 30.0, 20.0);
-                img |= tbtn(ui, egui::include_image!("../../assets/icons/image.svg"), "Open disk image (Ctrl+Shift+I)", 30.0, 20.0);
+                dsk |= tbtn(ui, egui::include_image!("../../assets/icons/disk.svg"), "Open disk (Ctrl+Shift+D)", false, true);
+                img |= tbtn(ui, egui::include_image!("../../assets/icons/image.svg"), "Open disk image (Ctrl+Shift+I)", false, true);
                 vsep(ui);
                 let (cu, cr, has) = self.tabs.get(self.cur).map_or((false, false, false), |t| (!t.undo.is_empty(), !t.redo.is_empty(), true));
-                if tbtn_en(ui, egui::include_image!("../../assets/icons/undo.svg"), "Undo (Ctrl+Z)", 30.0, 20.0, cu) {
+                if tbtn(ui, egui::include_image!("../../assets/icons/undo.svg"), "Undo (Ctrl+Z)", false, cu) {
                     if let Some(t) = self.tabs.get_mut(self.cur) {
                         t.undo();
                     }
                 }
-                if tbtn_en(ui, egui::include_image!("../../assets/icons/redo.svg"), "Redo (Ctrl+Y)", 30.0, 20.0, cr) {
+                if tbtn(ui, egui::include_image!("../../assets/icons/redo.svg"), "Redo (Ctrl+Y)", false, cr) {
                     if let Some(t) = self.tabs.get_mut(self.cur) {
                         t.redo();
                     }
                 }
                 vsep(ui);
-                if tbtn_en(ui, egui::include_image!("../../assets/icons/copy.svg"), "Copy hex (Ctrl+C)", 30.0, 20.0, has) {
+                if tbtn(ui, egui::include_image!("../../assets/icons/copy.svg"), "Copy hex (Ctrl+C)", false, has) {
                     if let Some(t) = self.tabs.get(self.cur) {
                         ctx.copy_text(t.copy());
                     }
                 }
-                pst |= tbtn_en(ui, egui::include_image!("../../assets/icons/paste.svg"), "Paste hex (Ctrl+V)", 30.0, 20.0, has);
+                pst |= tbtn(ui, egui::include_image!("../../assets/icons/paste.svg"), "Paste hex (Ctrl+V)", false, has);
                 vsep(ui);
-                goto |= tbtn(ui, egui::include_image!("../../assets/icons/goto.svg"), "Go to (Ctrl+G)", 30.0, 20.0);
-                ff |= tbtn(ui, egui::include_image!("../../assets/icons/find.svg"), "Find (Ctrl+F)", 30.0, 20.0);
+                goto |= tbtn(ui, egui::include_image!("../../assets/icons/goto.svg"), "Go to (Ctrl+G)", goto_on, true);
+                ff |= tbtn(ui, egui::include_image!("../../assets/icons/find.svg"), "Find (Ctrl+F)", self.find.open, true);
                 vsep(ui);
-                cmp_open |= tbtn(ui, egui::include_image!("../../assets/icons/compare.svg"), "Compare files (Ctrl+K)", 30.0, 20.0);
+                cmp_open |= tbtn(ui, egui::include_image!("../../assets/icons/compare.svg"), "Compare files (Ctrl+K)", false, true);
             });
         });
         let mut kill = None;
         let mut ckill: Option<usize> = None;
         if !self.tabs.is_empty() {
-            egui::TopBottomPanel::top("tabs").frame(bar_frame(ctx, 4)).show(ctx, |ui| {
+            let strip = Frame::new().fill(p.strip).inner_margin(Margin { left: 10, right: 10, top: 6, bottom: 0 });
+            egui::TopBottomPanel::top("tabs").show_separator_line(false).frame(strip).show(ctx, |ui| {
                 egui::ScrollArea::horizontal().id_salt("tabs").show(ui, |ui| {
-                    ui.spacing_mut().interact_size.y = 26.0;
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        let (selbg, selfg, hovbg, txt) = {
-                            let v = ui.visuals();
-                            (v.selection.bg_fill, v.selection.stroke.color, v.widgets.hovered.weak_bg_fill, v.text_color())
-                        };
+                        ui.spacing_mut().item_spacing = Vec2::new(2.0, 0.0);
                         for (i, t) in self.tabs.iter().enumerate() {
-                            let on = i == self.cur && self.cmp_on.is_none();
-                            let fg = if on { selfg } else { txt };
-                            let dirty = t.dirty();
-                            let g = ui.painter().layout_no_wrap(short(&t.name), FontId::proportional(14.0), fg);
-                            let (gw, gh) = (g.size().x, g.size().y);
-                            let w = 12.0 + gw + if dirty { 14.0 } else { 0.0 } + 6.0 + 20.0 + 4.0;
-                            let (rect, r) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
-                            // nút x nằm trong tab, được thêm sau nên nhận click trước
-                            let xrect = Rect::from_center_size(pos2(rect.right() - 14.0, rect.center().y), Vec2::splat(20.0));
-                            let xr = ui.interact(xrect, ui.id().with(("tabx", i)), Sense::click());
-                            let p = ui.painter();
-                            if on {
-                                p.rect_filled(rect, 5.0, selbg);
-                            } else if r.hovered() || xr.hovered() {
-                                p.rect_filled(rect, 5.0, hovbg);
-                            }
-                            let cy = rect.center().y;
-                            p.galley(pos2(rect.left() + 12.0, cy - gh / 2.0), g, fg);
-                            if dirty {
-                                p.circle_filled(pos2(rect.left() + 12.0 + gw + 9.0, cy), 3.5, Color32::ORANGE);
-                            }
-                            if xr.hovered() {
-                                p.rect_filled(xrect, 4.0, fg.gamma_multiply(0.18));
-                            }
-                            egui::Image::new(egui::include_image!("../../assets/icons/close.svg"))
-                                .tint(fg)
-                                .paint_at(ui, Rect::from_center_size(xrect.center(), Vec2::splat(12.0)));
-                            if xr.clicked() || r.middle_clicked() {
+                            let tip = if t.untitled { t.name.clone() } else { t.path.display().to_string() };
+                            let (click, x) = tab(ui, &short(&t.name), i == self.cur && self.cmp_on.is_none(), t.dirty(), i, true, &tip);
+                            if x {
                                 kill = Some(i);
-                            } else if r.clicked() {
+                            } else if click {
                                 self.cur = i;
                                 self.cmp_on = None;
                             }
-                            r.on_hover_text(if t.untitled { t.name.clone() } else { t.path.display().to_string() });
                         }
                         for (k, c) in self.cmps.iter().enumerate() {
                             let label = format!("Compare: {} vs {}", short(&c.na), short(&c.nb));
-                            let (click, x) = rtab(ui, &label, self.cmp_on == Some(k), 1000 + k);
+                            let (click, x) = tab(ui, &label, self.cmp_on == Some(k), false, 1000 + k, true, "");
                             if x {
                                 ckill = Some(k);
                             } else if click {
                                 self.cmp_on = Some(k);
                             }
                         }
-                        vsep(ui);
-                        if tbtn(ui, egui::include_image!("../../assets/icons/plus.svg"), "New tab (Ctrl+N)", 26.0, 16.0) {
+                        ui.add_space(4.0);
+                        if tbtn(ui, egui::include_image!("../../assets/icons/plus.svg"), "New tab (Ctrl+N)", false, true) {
                             nw = true;
                         }
                     });
                 });
             });
         }
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+        egui::TopBottomPanel::bottom("status").frame(Frame::new().fill(p.panel).inner_margin(Margin::symmetric(14, 6))).show(ctx, |ui| {
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
                 if let Some(k) = self.cmp_on.filter(|&k| k < self.cmps.len()) {
                     compare::status(ui, &self.cmps[k], self.fmt, self.cmp_stale(k));
                 } else if let Some(t) = self.tabs.get(self.cur) {
-                    let kv = |ui: &mut egui::Ui, k: &str, v: String| {
-                        ui.weak(k);
-                        ui.label(v);
-                    };
-                    kv(ui, "Offset", format!("{}{}", FMT[self.fmt].2, off(t.sel, self.fmt, 1)));
+                    kv(ui, &p, "Offset", format!("{}{}", FMT[self.fmt].2, off(t.sel, self.fmt, 1)));
                     if t.ss > 0 {
-                        ui.separator();
-                        kv(ui, "Sector", format!("{} (+0x{:X})", t.sel / t.ss, t.sel % t.ss));
+                        vsep(ui);
+                        kv(ui, &p, "Sector", format!("{} (+0x{:X})", t.sel / t.ss, t.sel % t.ss));
                     }
                     if let Some(b) = t.byte(t.sel) {
                         for (k, v) in [("Hex", format!("{b:02X}")), ("Dec", b.to_string()), ("Bin", format!("{b:08b}"))] {
-                            ui.separator();
-                            kv(ui, k, v);
+                            vsep(ui);
+                            kv(ui, &p, k, v);
                         }
                     }
                     let n = t.sel.abs_diff(t.anc) + 1;
                     if n > 1 {
-                        ui.separator();
-                        kv(ui, "Selected", format!("{n} bytes"));
+                        vsep(ui);
+                        kv(ui, &p, "Selected", format!("{n} bytes"));
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(format!("{} bytes", t.len));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new(format!("{} bytes", grp(t.len))).monospace().size(12.5).color(p.dim));
                         if !t.rw {
-                            ui.label("Read only");
+                            ui.label(RichText::new("Read only").size(12.5).color(p.amber));
                         }
                         if t.ss > 0 {
-                            ui.label(format!("1 sector = {} bytes", t.ss));
+                            ui.label(RichText::new(format!("1 sector = {} bytes", t.ss)).size(12.5).color(p.dim));
                         }
                         if t.dirty() {
                             let (m, d, n) = (t.edit.len() as u64, t.dels.total(), t.ins.values().map(|b| b.len() as u64).sum::<u64>());
@@ -307,20 +295,22 @@ impl eframe::App for App {
                                 .map(|x| format!("{} {}", x.0, x.1))
                                 .collect::<Vec<_>>()
                                 .join(" · ");
-                            ui.colored_label(Color32::ORANGE, txt);
+                            Frame::new().fill(p.amber.gamma_multiply(0.16)).corner_radius(10).inner_margin(Margin::symmetric(9, 1)).show(ui, |ui| {
+                                ui.label(RichText::new(txt).size(12.5).color(p.amber));
+                            });
                         }
                         if let Some(i) = &t.info {
-                            ui.weak(i);
+                            ui.label(RichText::new(i).size(12.5).color(p.dim));
                         }
                         if let Some(e) = t.err.as_ref().or(self.err.as_ref()) {
-                            ui.colored_label(Color32::LIGHT_RED, e);
+                            ui.label(RichText::new(e).size(12.5).color(p.red));
                         }
                         if let Some(n) = &t.note {
-                            ui.colored_label(Color32::LIGHT_RED, n);
+                            ui.label(RichText::new(n).size(12.5).color(p.red));
                         }
                     });
                 } else if let Some(e) = &self.err {
-                    ui.colored_label(Color32::LIGHT_RED, e);
+                    ui.label(RichText::new(e).size(12.5).color(p.red));
                 }
             });
         });
@@ -378,15 +368,16 @@ impl eframe::App for App {
         let mut jump: Option<(u64, u64)> = None;
         if cmp_k.is_none() && self.tabs.get(self.cur).is_some_and(|t| !t.finds.is_empty()) {
             let (fmt, cur, enc) = (self.fmt, self.cur, self.enc);
-            egui::TopBottomPanel::bottom("finds").resizable(true).default_height(170.0).min_height(90.0).show(ctx, |ui| {
+            let fr = Frame::new().fill(p.bg).inner_margin(Margin { left: 12, right: 12, top: 10, bottom: 6 });
+            egui::TopBottomPanel::bottom("finds").resizable(true).default_height(200.0).min_height(100.0).frame(fr).show(ctx, |ui| {
                 let Some(t) = self.tabs.get_mut(cur) else { return };
                 let (mut pick, mut kill) = (None, None);
                 egui::ScrollArea::horizontal().id_salt("ftabs").show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
+                        ui.spacing_mut().item_spacing.x = 4.0;
                         for (i, r) in t.finds.iter().enumerate() {
                             let c = if r.capped { "+" } else if !r.done { "…" } else { "" };
-                            let (click, x) = rtab(ui, &format!("Find: {} ({}{c})", short(&r.label), r.hits.len()), i == t.fcur, i);
+                            let (click, x) = tab(ui, &format!("Find: {} ({}{c})", short(&r.label), r.hits.len()), i == t.fcur, false, 100 + i, false, "");
                             if x {
                                 kill = Some(i);
                             } else if click {
@@ -408,36 +399,36 @@ impl eframe::App for App {
                 if t.finds.is_empty() {
                     return;
                 }
+                ui.add_space(4.0);
                 let fc = t.fcur.min(t.finds.len() - 1);
                 let (n, plen, done) = (t.finds[fc].hits.len(), t.finds[fc].pat.b.len(), t.finds[fc].done);
                 let m = plen.min(16);
                 let font = FontId::monospace(13.0);
                 let cw = ui.fonts(|f| f.glyph_width(&font, '0'));
-                let hw = (m * 3 + CTX * 6 + 1) as f32 * cw; // let hw = (m as f32 * 3.0 + 1.0) * cw;
-                let (hr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::hover());
-                let dim = ui.visuals().weak_text_color();
-                let (hp, hf) = (ui.painter(), FontId::proportional(13.0));
-                for (x, name) in [(8.0, "Offset"), (130.0, "Hex"), (130.0 + hw + 16.0, "Text")] {
-                    hp.text(pos2(hr.left() + x, hr.center().y), Align2::LEFT_CENTER, name, hf.clone(), dim);
+                let hw = (m * 3 + CTX * 6 + 1) as f32 * cw;
+                let (hr, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::hover());
+                for (x, name) in [(14.0, "Offset"), (140.0, "Hex"), (140.0 + hw + 20.0, "Text")] {
+                    ui.painter().text(pos2(hr.left() + x, hr.center().y), Align2::LEFT_CENTER, name.to_uppercase(), FontId::proportional(11.5), p.dim);
                 }
+                ui.painter().hline(hr.x_range(), hr.bottom(), Stroke::new(1.0, p.line));
                 if n == 0 && done {
-                    ui.weak("No matches");
+                    ui.label(RichText::new("No matches").color(p.dim));
                 }
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, 22.0, n, |ui, range| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, 24.0, n, |ui, range| {
                     for i in range {
                         let o = t.finds[fc].hits[i];
                         let on = t.finds[fc].sel == i;
-                        let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
-                        let v = ui.visuals();
-                        let (selbg, selfg, hov, txt, dim) =
-                            (v.selection.bg_fill, v.selection.stroke.color, v.widgets.hovered.weak_bg_fill, v.text_color(), v.weak_text_color());
-                        let p = ui.painter_at(rect);
+                        let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+                        let pt = ui.painter_at(rect);
                         if on {
-                            p.rect_filled(rect, 3.0, selbg);
+                            pt.rect_filled(rect.shrink2(Vec2::new(0.0, 1.0)), 6.0, p.accent_bg);
                         } else if r.hovered() {
-                            p.rect_filled(rect, 3.0, hov);
+                            pt.rect_filled(rect.shrink2(Vec2::new(0.0, 1.0)), 6.0, p.hover);
+                        } else if i % 2 == 1 {
+                            pt.rect_filled(rect, 0.0, p.text.gamma_multiply(0.018));
                         }
-                        let (fg, fd) = if on { (selfg, selfg) } else { (txt, dim) };
+                        let (hit, ctx_c, txt) = if on { (p.accent_fg, p.accent_fg.gamma_multiply(0.5), p.accent_fg) } else { (p.accent, p.dim, p.text) };
                         let pre = o.min(CTX as u64) as usize; // gần đầu file có thể không đủ 3 byte phía trước
                         let b = t.bytes(o - pre as u64, pre + m + CTX);
                         let mlen = m.min(b.len().saturating_sub(pre));
@@ -447,17 +438,20 @@ impl eframe::App for App {
                         if plen > m {
                             mid_s.push_str(" …");
                         }
-                        let asc: String = decode(&b, enc).into_iter().collect();
+                        let asc = decode(&b, enc);
                         let cy = rect.center().y;
-                        let ctx_c = if on { selfg.gamma_multiply(0.6) } else { dim }; // byte ngữ cảnh mờ hơn byte khớp
-                        let hx = rect.left() + 130.0;
-                        let x_mid = hx + CTX as f32 * 3.0 * cw;
+                        let x_mid = rect.left() + 140.0 + CTX as f32 * 3.0 * cw;
                         let x_aft = x_mid + (mid_s.chars().count() + 1) as f32 * cw;
-                        p.text(pos2(rect.left() + 8.0, cy), Align2::LEFT_CENTER, format!("{}{}", FMT[fmt].2, off(o, fmt, 8)), font.clone(), fd);
-                        p.text(pos2(x_mid - pre as f32 * 3.0 * cw, cy), Align2::LEFT_CENTER, hexs(bef), font.clone(), ctx_c);
-                        p.text(pos2(x_mid, cy), Align2::LEFT_CENTER, mid_s, font.clone(), fg);
-                        p.text(pos2(x_aft, cy), Align2::LEFT_CENTER, hexs(aft), font.clone(), ctx_c);
-                        p.text(pos2(hx + hw + 16.0, cy), Align2::LEFT_CENTER, asc, font.clone(), fd);
+                        pt.text(pos2(rect.left() + 14.0, cy), Align2::LEFT_CENTER, format!("{}{}", FMT[fmt].2, off(o, fmt, 8)), font.clone(), if on { p.accent_fg } else { p.dim });
+                        pt.text(pos2(x_mid - pre as f32 * 3.0 * cw, cy), Align2::LEFT_CENTER, hexs(bef), font.clone(), ctx_c);
+                        pt.text(pos2(x_mid, cy), Align2::LEFT_CENTER, &mid_s, font.clone(), hit);
+                        pt.text(pos2(x_aft, cy), Align2::LEFT_CENTER, hexs(aft), font.clone(), ctx_c);
+                        // mỗi ký tự một ô để không lệch cột khi gặp glyph rộng (UTF-8)
+                        let tx = rect.left() + 140.0 + hw + 20.0;
+                        for (j, &ch) in asc.iter().enumerate() {
+                            let in_m = j >= pre && j < pre + mlen;
+                            pt.text(pos2(tx + j as f32 * cw, cy), Align2::LEFT_CENTER, ch, font.clone(), if in_m { txt } else { ctx_c });
+                        }
                         if r.clicked() {
                             t.finds[fc].sel = i;
                             jump = Some((o, plen as u64));
@@ -474,8 +468,8 @@ impl eframe::App for App {
 
         // tab so sánh: thanh điều khiển ở trên, danh sách khác biệt ở dưới
         if let Some(k) = cmp_k {
-            egui::TopBottomPanel::top("cmpbar").frame(bar_frame(ctx, 4)).show(ctx, |ui| compare::bar(ui, &mut self.cmps[k]));
-            egui::TopBottomPanel::bottom("cmplist").resizable(true).default_height(170.0).min_height(90.0).show(ctx, |ui| {
+            egui::TopBottomPanel::top("cmpbar").frame(bar(&p, 4)).show(ctx, |ui| compare::bar(ui, &mut self.cmps[k]));
+            egui::TopBottomPanel::bottom("cmplist").resizable(true).default_height(170.0).min_height(90.0).frame(Frame::new().fill(p.bg).inner_margin(Margin::symmetric(12, 8))).show(ctx, |ui| {
                 let c = &mut self.cmps[k];
                 if let (Some(ta), Some(tb)) = (self.tabs.get(c.ia), self.tabs.get(c.ib)) {
                     compare::list(ui, c, ta, tb, self.fmt);
@@ -486,21 +480,24 @@ impl eframe::App for App {
         // hộp thoại Find
         if self.find.open {
             let (mut keep, mut act) = (true, 0);
+            // đặt bên trái Data inspector để không che nó
+            let wx = ctx.screen_rect().right() - 340.0 - if self.hide_insp || self.tabs.is_empty() { 24.0 } else { 270.0 };
             let f = &mut self.find;
             egui::Window::new("Find")
                 .open(&mut keep)
                 .collapsible(false)
                 .resizable(false)
-                .default_pos(pos2(ctx.screen_rect().right() - 370.0, 130.0))
+                .default_pos(pos2(wx, 120.0))
                 .show(ctx, |ui| {
-                    ui.set_width(300.0);
-                    ui.weak("Search for");
+                    ui.set_width(310.0);
+                    caption(ui, "SEARCH FOR");
                     let hint = if f.hex { "DE AD BE EF" } else { "text" };
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut f.text)
-                            .font(egui::TextStyle::Monospace)
+                            .font(TextStyle::Monospace)
                             .desired_width(f32::INFINITY)
-                            .hint_text(hint),
+                            .hint_text(hint)
+                            .margin(Margin::symmetric(10, 8)),
                     );
                     if std::mem::take(&mut f.focus) {
                         r.request_focus();
@@ -509,34 +506,40 @@ impl eframe::App for App {
                         act = 1;
                         r.request_focus();
                     }
-                    ui.horizontal(|ui| {
-                        ui.weak("Type");
-                        ui.radio_value(&mut f.hex, true, "Hex");
-                        ui.radio_value(&mut f.hex, false, "Text");
+                    ui.add_space(4.0);
+                    let lab = |ui: &mut egui::Ui, t: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+                        ui.horizontal(|ui| {
+                            ui.allocate_ui_with_layout(Vec2::new(78.0, 28.0), Layout::left_to_right(Align::Center), |ui| ui.label(RichText::new(t).color(p.dim)));
+                            add(ui);
+                        });
+                    };
+                    lab(ui, "Type", &mut |ui| {
+                        let mut k = if f.hex { 0 } else { 1 };
+                        if seg(ui, "ftype", &["Hex", "Text"], &mut k) {
+                            f.hex = k == 0;
+                        }
+                    });
+                    lab(ui, "Direction", &mut |ui| {
+                        let mut k = if f.up { 0 } else { 1 };
+                        if seg(ui, "fdir", &["Up", "Down"], &mut k) {
+                            f.up = k == 0;
+                        }
                     });
                     ui.horizontal(|ui| {
-                        ui.weak("Direction");
-                        ui.radio_value(&mut f.up, true, "Up");
-                        ui.radio_value(&mut f.up, false, "Down");
+                        chk(ui, &mut f.case, "Match case", !f.hex);
+                        chk(ui, &mut f.wide, "UTF-16 LE", !f.hex);
                     });
+                    ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        ui.add_enabled(!f.hex, egui::Checkbox::new(&mut f.case, "Match case"));
-                        ui.add_enabled(!f.hex, egui::Checkbox::new(&mut f.wide, "UTF-16 LE"));
-                    });
-                    ui.horizontal(|ui| {
-                        if ui.button("Find Next").clicked() {
+                        if pbtn(ui, "Find Next", true) {
                             act = 1;
                         }
-                        if ui.button("Find All").clicked() {
+                        if pbtn(ui, "Find All", false) {
                             act = 2;
                         }
                     });
                     if let Some((m, bad)) = &f.msg {
-                        if *bad {
-                            ui.colored_label(Color32::LIGHT_RED, m);
-                        } else {
-                            ui.weak(m);
-                        }
+                        ui.label(RichText::new(m).size(12.5).color(if *bad { p.red } else { p.dim }));
                     }
                 });
             if act != 0 {
@@ -603,13 +606,13 @@ impl eframe::App for App {
             }
             if let Some(mut s) = t.goto.take() {
                 let (mut keep, mut go, err) = (true, false, t.goto_err);
-                egui::Window::new("Go to").open(&mut keep).collapsible(false).resizable(false).show(ctx, |ui| {
-                    ui.weak(format!("{fl}  ·  0x…  0o…  +N  -N"));
-                    let r = ui.add(egui::TextEdit::singleline(&mut s).hint_text("0x1F4A, 0o17, +16, -4"));
+                egui::Window::new("Go to").open(&mut keep).collapsible(false).resizable(false).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 140.0)).show(ctx, |ui| {
+                    ui.label(RichText::new(format!("{fl}  ·  0x…  0o…  +N  -N")).size(12.5).color(p.dim));
+                    let r = ui.add(egui::TextEdit::singleline(&mut s).font(TextStyle::Monospace).hint_text("0x1F4A, 0o17, +16, -4").margin(Margin::symmetric(10, 8)));
                     r.request_focus();
                     go = (r.lost_focus() || r.has_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
                     if err {
-                        ui.colored_label(Color32::LIGHT_RED, "Invalid offset");
+                        ui.label(RichText::new("Invalid offset").size(12.5).color(p.red));
                     }
                 });
                 t.goto_err = false;
@@ -635,9 +638,10 @@ impl eframe::App for App {
                         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                         .show(ctx, |ui| {
                             ui.label(format!("Save changes to {name}?"));
+                            ui.add_space(8.0);
                             ui.horizontal(|ui| {
-                                for (k, t) in [(1, "Save"), (2, "Don't save"), (0, "Cancel")] {
-                                    if ui.button(t).clicked() {
+                                for (k, t, pr) in [(1, "Save", true), (2, "Don't save", false), (0, "Cancel", false)] {
+                                    if pbtn(ui, t, pr) {
                                         act = Some(k);
                                     }
                                 }
@@ -683,9 +687,10 @@ impl eframe::App for App {
                 .show(ctx, |ui| {
                     let n = self.tabs.iter().filter(|t| t.dirty()).count();
                     ui.label(format!("{n} file(s) have unsaved changes. Exit anyway?"));
+                    ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        for (k, t) in [(1, "Save all"), (2, "Don't save"), (0, "Cancel")] {
-                            if ui.button(t).clicked() {
+                        for (k, t, pr) in [(1, "Save all", true), (2, "Don't save", false), (0, "Cancel", false)] {
+                            if pbtn(ui, t, pr) {
                                 act = Some(k);
                             }
                         }
@@ -711,38 +716,48 @@ impl eframe::App for App {
         if !self.hide_insp && !self.tabs.is_empty() && cmp_k.is_none() {
             let d = self.tabs.get(self.cur).map(|t| t.bytes(t.sel, 8)).unwrap_or_default();
             let be = &mut self.be;
-            egui::SidePanel::right("insp").resizable(false).exact_width(240.0).show(ctx, |ui| {
+            let fr = Frame::new().fill(p.panel).inner_margin(Margin::same(12));
+            egui::SidePanel::right("insp").resizable(false).exact_width(252.0).frame(fr).show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.weak("Data inspector");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.selectable_value(be, true, "Big");
-                        ui.selectable_value(be, false, "Little");
+                    caption(ui, "DATA INSPECTOR");
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let mut k = *be as usize; // 0 = Little, 1 = Big
+                        if seg(ui, "endian", &["Little", "Big"], &mut k) {
+                            *be = k == 1;
+                        }
                     });
                 });
-                ui.separator();
-                let (fg, dim, hov, w) = {
-                    let v = ui.visuals();
-                    (v.text_color(), v.weak_text_color(), v.widgets.hovered.weak_bg_fill, ui.available_width())
-                };
-                for (i, (k, v)) in inspect(&d, *be).into_iter().enumerate() {
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), Sense::click());
-                    let resp = resp.on_hover_text("Click to copy");
-                    let p = ui.painter();
-                    if resp.hovered() {
-                        p.rect_filled(r, 3.0, hov);
-                    } else if i & 1 == 1 {
-                        p.rect_filled(r, 3.0, fg.gamma_multiply(0.04));
+                ui.add_space(6.0);
+                Frame::new().fill(p.bg).stroke(Stroke::new(1.0, p.line)).corner_radius(10).inner_margin(Margin::same(4)).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let w = ui.available_width();
+                    for (i, (k, v)) in inspect(&d, *be).into_iter().enumerate() {
+                        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
+                        let resp = resp.on_hover_text("Click to copy");
+                        let pt = ui.painter();
+                        let h = resp.hovered();
+                        if h {
+                            pt.rect_filled(r, 6.0, p.accent_bg);
+                        } else if i % 2 == 1 {
+                            pt.rect_filled(r, 6.0, p.text.gamma_multiply(0.03));
+                        }
+                        pt.text(pos2(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, k, FontId::proportional(13.0), if h { p.accent_fg } else { p.dim });
+                        let vc = if v == "—" { p.faint } else if h { p.accent_fg } else { p.text };
+                        let shown = match k {
+                            "Float32" => compact_float(&v, 5),
+                            "Float64" => compact_float(&v, 8),
+                            _ => v.clone(),
+                        };
+                        pt.text(pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, &shown, FontId::monospace(13.0), vc);
+                        if resp.clicked() && v != "—" {
+                            ui.ctx().copy_text(v);
+                        }
                     }
-                    p.text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, k, FontId::proportional(13.0), dim);
-                    p.text(pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, &v, FontId::monospace(13.0), fg);
-                    if resp.clicked() && v != "—" {
-                        ui.ctx().copy_text(v);
-                    }
-                }
+                });
             });
         }
         let lock = self.closing.is_some() || self.quit_ask;
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().frame(Frame::new().fill(p.bg)).show(ctx, |ui| {
             if let Some(k) = cmp_k {
                 let c = &mut self.cmps[k];
                 if let (Some(ta), Some(tb)) = (self.tabs.get(c.ia), self.tabs.get(c.ib)) {
@@ -757,22 +772,21 @@ impl eframe::App for App {
                     (self.fmt, self.enc) = (t.fmt, t.enc);
                 }
                 None => {
-                    ui.centered_and_justified(|ui| ui.weak("Ctrl+N new file  ·  Ctrl+O open  ·  or drop files here"));
+                    ui.centered_and_justified(|ui| ui.label(RichText::new("Ctrl+N new file  ·  Ctrl+O open  ·  or drop files here").color(p.dim)));
                 }
             }
         });
 
         if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
-            let v = ctx.style().visuals.clone();
-            let (r, c) = (ctx.screen_rect(), v.hyperlink_color);
-            let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("drop")));
-            p.rect_filled(r, 0.0, c.gamma_multiply(0.18));
-            let b = Rect::from_center_size(r.center(), Vec2::new(360.0, 150.0));
-            p.rect_filled(b, 12.0, v.window_fill);
+            let (r, c) = (ctx.screen_rect(), p.accent);
+            let pt = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("drop")));
+            pt.rect_filled(r, 0.0, c.gamma_multiply(0.16));
+            let b = Rect::from_center_size(r.center(), Vec2::new(380.0, 160.0));
+            pt.rect_filled(b, 16.0, p.raised);
             let pts = [b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom(), b.left_top()];
-            p.extend(egui::Shape::dashed_line(&pts, egui::Stroke::new(2.0_f32, c), 8.0, 6.0));
-            p.text(b.center() - Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Drop files to open", FontId::proportional(18.0), c);
-            p.text(b.center() + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "Each file opens in its own tab", FontId::proportional(13.0), v.weak_text_color());
+            pt.extend(egui::Shape::dashed_line(&pts, Stroke::new(2.0, c), 8.0, 6.0));
+            pt.text(b.center() - Vec2::new(0.0, 12.0), Align2::CENTER_CENTER, "Drop files to open", FontId::proportional(18.0), c);
+            pt.text(b.center() + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "Each file opens in its own tab", FontId::proportional(13.0), p.dim);
         }
     }
 }
