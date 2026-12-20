@@ -115,7 +115,9 @@ impl eframe::App for App {
                     msep(ui);
                     sall |= mi(ui, None, "Select all", "Ctrl+A");
                     sblk |= mi(ui, None, "Select block…", "Ctrl+E");
-                    msep(ui);
+                });
+                ui.menu_button("Search", |ui| {
+                    menu_w(ui, MENU_W);
                     ff |= mi(ui, Some(egui::include_image!("../../assets/icons/find.svg")), "Find…", "Ctrl+F");
                     f3n |= mi(ui, None, "Find next", "F3");
                     f3p |= mi(ui, None, "Find previous", "Shift+F3");
