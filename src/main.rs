@@ -32,8 +32,8 @@ fn main() -> eframe::Result {
                 app.enc = get("enc2").filter(|&e| e < util::ENC.len()).unwrap_or(0); // "enc2": chỉ số cũ (UTF-16, Latin-1) không còn hợp lệ
                 app.bpr = get("bpr").filter(|n| (1..=64).contains(n)).unwrap_or(16);
                 app.cols = get("cols").filter(|&c| c < 3).unwrap_or(0);
-                app.ent = get("ent").filter(|&e| e < 3).unwrap_or(0);
                 app.hide_insp = s.get_string("hide_insp").is_some_and(|v| v == "true");
+                app.hide_ent = s.get_string("hide_ent").is_some_and(|v| v == "true");
             }
             cc.egui_ctx.set_theme(ui::THEMES[app.theme].1);
             ui::apply(&cc.egui_ctx);

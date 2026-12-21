@@ -12,7 +12,6 @@ mod grid;
 mod widgets;
 
 use dialogs::select_block::{self, Blk};
-use entropy::ENT;
 use widgets::{MENU_W, Pal, bar, caption, chk, menu_w, mi, msep, msub, mt, pbtn, seg, short, tab, tbtn, vsep};
 pub(crate) use widgets::{apply, THEMES};
 
@@ -43,8 +42,8 @@ impl eframe::App for App {
         s.set_string("enc2", self.enc.to_string());
         s.set_string("bpr", self.bpr.to_string());
         s.set_string("cols", self.cols.to_string());
-        s.set_string("ent", self.ent.to_string());
         s.set_string("hide_insp", self.hide_insp.to_string());
+        s.set_string("hide_ent", self.hide_ent.to_string());
     }
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
@@ -200,15 +199,11 @@ impl eframe::App for App {
                             }
                         }
                     });
-                    msub(ui, "Entropy bar", ENT[self.ent], |ui| {
-                        for (i, n) in ENT.iter().enumerate() {
-                            let ico = (self.ent == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
-                            if mi(ui, ico, n, "") {
-                                self.ent = i;
-                            }
-                        }
-                    });
                     msep(ui);
+                    let ico = (!self.hide_ent).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                    if mi(ui, ico, "Entropy bar", "") {
+                        self.hide_ent = !self.hide_ent;
+                    }
                     let ico = (!self.hide_insp).then(|| egui::include_image!("../../assets/icons/check.svg"));
                     if mi(ui, ico, "Data inspector", "") {
                         self.hide_insp = !self.hide_insp;
@@ -751,6 +746,7 @@ impl eframe::App for App {
         if !self.hide_insp && !self.tabs.is_empty() && cmp_k.is_none() {
             let d = self.tabs.get(self.cur).map(|t| t.bytes(t.sel, 8)).unwrap_or_default();
             let be = &mut self.be;
+            let (ent, cur, tabs) = (!self.hide_ent, self.cur, &mut self.tabs);
             let fr = Frame::new().fill(p.panel).inner_margin(Margin::same(12));
             egui::SidePanel::right("insp").resizable(false).exact_width(252.0).frame(fr).show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -789,6 +785,10 @@ impl eframe::App for App {
                         }
                     }
                 });
+                if let (true, Some(t)) = (ent, tabs.get_mut(cur)) {
+                    ui.add_space(14.0);
+                    t.regions_ui(ui);
+                }
             });
         }
         if let Some(mut s) = self.bpr_dlg.take() {
@@ -814,15 +814,16 @@ impl eframe::App for App {
             }
         }
         let lock = self.closing.is_some() || self.quit_ask || self.bpr_dlg.is_some();
-        if self.ent > 0 && cmp_k.is_none() {
+        if !self.hide_ent && cmp_k.is_none() {
             if let Some(t) = self.tabs.get_mut(self.cur) {
-                let graph = self.ent == 2;
-                // thêm sau Data inspector nên nằm giữa lưới hex và inspector
-                egui::SidePanel::right(if graph { "ent_graph" } else { "ent_slim" })
-                    .resizable(false)
-                    .exact_width(if graph { 64.0 } else { 20.0 })
-                    .frame(Frame::new().fill(p.bg))
-                    .show(ctx, |ui| t.entropy_bar(ui, graph, lock));
+                // thêm sau Data inspector nên nằm giữa lưới hex và inspector: Graph sát lưới, Slim sát inspector
+                for (id, graph, w) in [("ent_slim", false, 20.0), ("ent_graph", true, 64.0)] {
+                    egui::SidePanel::right(id)
+                        .resizable(false)
+                        .exact_width(w)
+                        .frame(Frame::new().fill(p.bg))
+                        .show(ctx, |ui| t.entropy_bar(ui, graph, lock));
+                }
             }
         }
         egui::CentralPanel::default().frame(Frame::new().fill(p.bg)).show(ctx, |ui| {

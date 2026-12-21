@@ -1,11 +1,10 @@
-// thanh entropy cạnh lưới hex: Slim (dải màu) hoặc Graph (đường cong)
+// thanh entropy cạnh lưới hex: Slim (dải màu) và Graph (đường cong)
 use std::time::{Duration, Instant};
-use eframe::egui::{self, pos2, Color32, Mesh, Rect, Sense, Shape, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, pos2, Align2, Color32, FontId, Mesh, Rect, Sense, Shape, Stroke, StrokeKind, Vec2};
 use crate::model::Tab;
 use crate::util::{FMT, off};
-use super::widgets::{Pal, pal};
+use super::widgets::{Pal, caption, pal};
 
-pub(crate) const ENT: [&str; 3] = ["Off", "Slim", "Graph"];
 const MAXN: u64 = 1024; // số khối tối đa trên thanh
 const MINB: u64 = 512; // khối nhỏ nhất
 const SAMPLE: u64 = 4096; // mỗi khối chỉ đọc tối đa từng này byte, để file/ổ lớn vẫn nhanh
@@ -15,6 +14,65 @@ pub(crate) struct Entropy {
     vals: Vec<f32>, // < 0 = chưa tính
     next: usize,
     key: (u64, usize, usize), // (len, undo, redo): đổi thì tính lại
+    done: bool,               // đã tính xong vals của key hiện tại
+    regs: Vec<Region>,
+}
+
+// một vùng liên tiếp có cùng loại entropy
+struct Region {
+    a: u64,
+    b: u64,
+    h: f32,
+    c: u8, // loại, xem cls()
+    warn: bool, // vùng zero chen giữa hai vùng entropy cao
+}
+
+fn cls(e: f32) -> u8 {
+    match () {
+        _ if e < 0.05 => 0,
+        _ if e < 1.0 => 1,
+        _ if e < 6.0 => 2,
+        _ if e < 7.2 => 3,
+        _ => 4,
+    }
+}
+
+// cắt dãy entropy thành các vùng cùng loại; trung vị 3 khối để bớt nhiễu, đoạn ngắn hơn 2 khối gộp vào đoạn trước
+fn segment(v: &[f32], bs: u64, len: u64) -> Vec<Region> {
+    let n = v.len();
+    let mut runs: Vec<(usize, usize, u8)> = Vec::new();
+    for i in 0..n {
+        let mut w = [v[i.saturating_sub(1)], v[i], v[(i + 1).min(n - 1)]];
+        w.sort_by(f32::total_cmp);
+        let c = cls(w[1]);
+        match runs.last_mut() {
+            Some(l) if l.2 == c => l.1 = i + 1,
+            _ => runs.push((i, i + 1, c)),
+        }
+    }
+    let mut o: Vec<(usize, usize, u8)> = Vec::new();
+    for x in runs {
+        match o.last_mut() {
+            Some(l) if x.1 - x.0 < 2 => l.1 = x.1,
+            _ => o.push(x),
+        }
+    }
+    let mut r: Vec<Region> = o
+        .iter()
+        .map(|&(s, e, c)| Region { a: s as u64 * bs, b: (e as u64 * bs).min(len), h: v[s..e].iter().sum::<f32>() / (e - s) as f32, c, warn: false })
+        .collect();
+    for i in 1..r.len().saturating_sub(1) {
+        r[i].warn = r[i].c == 0 && r[i - 1].c == 4 && r[i + 1].c == 4;
+    }
+    r
+}
+
+fn sz(n: u64) -> String {
+    match n {
+        0..=1023 => format!("{n} B"),
+        1024..=1048575 => format!("{} KB", n / 1024),
+        _ => format!("{:.1} MB", n as f64 / 1048576.0),
+    }
 }
 
 // entropy Shannon, 0..8 bit mỗi byte
@@ -61,6 +119,7 @@ impl Tab {
             self.ent.vals.resize(n, -1.0);
             self.ent.next = 0;
             self.ent.key = key;
+            self.ent.done = false;
         }
         let t0 = Instant::now();
         while self.ent.next < n && t0.elapsed() < Duration::from_millis(4) {
@@ -71,8 +130,61 @@ impl Tab {
         }
         if self.ent.next < n {
             ctx.request_repaint();
+        } else if !self.ent.done {
+            self.ent.done = true;
+            self.ent.regs = segment(&self.ent.vals, bs, self.len);
+            ctx.request_repaint(); // để bảng Regions cập nhật ngay
         }
         bs
+    }
+
+    // danh sách vùng entropy, đặt dưới Data inspector; bấm một vùng để nhảy tới đó
+    pub(crate) fn regions_ui(&mut self, ui: &mut egui::Ui) {
+        if self.len == 0 || self.ent.regs.is_empty() {
+            return;
+        }
+        let p = pal(ui);
+        caption(ui, "REGIONS");
+        ui.add_space(6.0);
+        let mut go = None;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, 24.0, self.ent.regs.len(), |ui, rng| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let w = ui.available_width();
+            for i in rng {
+                let g = &self.ent.regs[i];
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::click());
+                let on = (g.a..g.b.max(g.a + 1)).contains(&self.sel);
+                let pt = ui.painter_at(r);
+                if on {
+                    pt.rect_filled(r, 6.0, p.accent_bg);
+                } else if resp.hovered() {
+                    pt.rect_filled(r, 6.0, p.hover);
+                }
+                let sw = Rect::from_center_size(pos2(r.left() + 14.0, r.center().y), Vec2::splat(8.0));
+                pt.rect_filled(sw, 2.0, heat(&p, g.h));
+                let name = match (g.warn, g.c) {
+                    (true, _) => "Zero gap in stream",
+                    (_, 0) => "Zero fill",
+                    (_, 1) => "Constant",
+                    (_, 2) => "Text / header",
+                    (_, 3) => "Dense data",
+                    _ => "Compressed / random",
+                };
+                pt.text(pos2(r.left() + 26.0, r.center().y), Align2::LEFT_CENTER, name, FontId::proportional(12.5), if g.warn { p.red } else { p.text });
+                pt.text(pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, sz(g.b - g.a), FontId::monospace(12.0), p.dim);
+                let tip = format!("{}{} – {}{}  ·  {:.2} bit/byte", FMT[self.fmt].2, off(g.a, self.fmt, 8), FMT[self.fmt].2, off(g.b, self.fmt, 8), g.h);
+                if resp.on_hover_text(tip).clicked() {
+                    go = Some(g.a);
+                }
+            }
+        });
+        if let Some(a) = go {
+            self.sel = a.min(self.len - 1);
+            self.anc = self.sel;
+            self.nib = None;
+            self.center = true;
+            ui.ctx().request_repaint();
+        }
     }
 
     pub(crate) fn entropy_bar(&mut self, ui: &mut egui::Ui, graph: bool, lock: bool) {

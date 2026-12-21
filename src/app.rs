@@ -18,7 +18,7 @@ pub(crate) struct App {
     pub(crate) bpr: usize,  // byte mỗi hàng, 1..=64, dùng chung cho mọi tab
     pub(crate) cols: usize, // 0 Hex + Text, 1 Hex only, 2 Text only
     pub(crate) bpr_dlg: Option<String>, // hộp thoại Custom bytes per row
-    pub(crate) ent: usize,  // thanh entropy: 0 Off, 1 Slim, 2 Graph
+    pub(crate) hide_ent: bool, // ẩn thanh entropy (Slim + Graph)
     pub(crate) theme: usize,    // 0 System, 1 Light, 2 Dark
     pub(crate) disk: Option<crate::ui::disk::DiskDlg>, // hộp thoại chọn ổ/phân vùng
     pub(crate) sec: Option<crate::ui::disk::SecDlg>,   // hộp thoại chọn sector size
