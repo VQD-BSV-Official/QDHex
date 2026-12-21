@@ -45,6 +45,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let (mut open, mut save, mut sas, mut goto, mut cls, mut nw, mut exit) = (false, false, false, false, false, false, false);
         let (mut ff, mut f3n, mut f3p, mut pst) = (false, false, false, false);
+        let asc = self.tabs.get(self.cur).is_some_and(|t| t.ascii);
         let (mut sall, mut sblk, mut del) = (false, false, false);
         let (mut dsk, mut img) = (false, false);
         let mut cmp_open = false;
@@ -125,12 +126,12 @@ impl eframe::App for App {
                         }
                     }
                     msep(ui);
-                    if mi(ui, Some(egui::include_image!("../../assets/icons/copy.svg")), "Copy hex", "Ctrl+C") {
+                    if mi(ui, Some(egui::include_image!("../../assets/icons/copy.svg")), if asc { "Copy text" } else { "Copy hex" }, "Ctrl+C") {
                         if let Some(t) = self.tabs.get(self.cur) {
                             ctx.copy_text(t.copy());
                         }
                     }
-                    pst |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), "Paste hex", "Ctrl+V");
+                    pst |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), if asc { "Paste text" } else { "Paste hex" }, "Ctrl+V");
                     del |= mi(ui, None, "Delete", "Del");
                     msep(ui);
                     sall |= mi(ui, None, "Select all", "Ctrl+A");
@@ -209,12 +210,12 @@ impl eframe::App for App {
                     }
                 }
                 vsep(ui);
-                if tbtn(ui, egui::include_image!("../../assets/icons/copy.svg"), "Copy hex (Ctrl+C)", false, has) {
+                if tbtn(ui, egui::include_image!("../../assets/icons/copy.svg"), if asc { "Copy text (Ctrl+C)" } else { "Copy hex (Ctrl+C)" }, false, has) {
                     if let Some(t) = self.tabs.get(self.cur) {
                         ctx.copy_text(t.copy());
                     }
                 }
-                pst |= tbtn(ui, egui::include_image!("../../assets/icons/paste.svg"), "Paste hex (Ctrl+V)", false, has);
+                pst |= tbtn(ui, egui::include_image!("../../assets/icons/paste.svg"), if asc { "Paste text (Ctrl+V)" } else { "Paste hex (Ctrl+V)" }, false, has);
                 vsep(ui);
                 goto |= tbtn(ui, egui::include_image!("../../assets/icons/goto.svg"), "Go to (Ctrl+G)", goto_on, true);
                 ff |= tbtn(ui, egui::include_image!("../../assets/icons/find.svg"), "Find (Ctrl+F)", self.find.open, true);

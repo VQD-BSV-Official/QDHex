@@ -179,6 +179,25 @@ pub(crate) fn decode(w: &[u8], e: usize) -> Vec<char> {
     v
 }
 
+// giải mã để copy: giữ nguyên nội dung (kể cả ký tự điều khiển) để dán ra file mới còn đúng; bỏ \0 vì clipboard cắt tại đó,
+// bỏ byte không có ký tự tương ứng thay vì chèn '.' giả
+pub(crate) fn dec_text(w: &[u8], e: usize) -> String {
+    if e == 1 {
+        return String::from_utf8_lossy(w).replace('\0', "");
+    }
+    let mut o = Vec::with_capacity(1);
+    w.iter()
+        .filter_map(|&b| {
+            if b == 0 || (e != EBCDIC && (b < 0x20 || b == 0x7F)) {
+                return (b != 0).then_some(b as char);
+            }
+            let c = sbyte(b, e);
+            o.clear();
+            (enc_char(c, e, &mut o) && o[0] == b).then_some(c) // '.' của sbyte chỉ hợp lệ nếu thật sự là 0x2E
+        })
+        .collect()
+}
+
 // ký tự -> byte theo encoding; false nếu encoding không biểu diễn được
 pub(crate) fn enc_char(c: char, e: usize, out: &mut Vec<u8>) -> bool {
     let x = c as u32;

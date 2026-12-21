@@ -1,5 +1,5 @@
 use std::{collections::BTreeMap, fs::{File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}};
-use crate::util::{CH, FMT, rd, wr};
+use crate::util::{CH, FMT, dec_text, rd, wr};
 use crate::ui::dialogs::select_block::Blk;
 use super::{Dels, Op, Seg, Src, FindRes};
 
@@ -244,6 +244,9 @@ impl Tab {
             return String::new();
         }
         let b = self.chunk(lo, (hi - lo + 1).min(1 << 20) as usize); // tối đa 1 MiB
+        if self.ascii {
+            return dec_text(&b, self.enc); // cột text: copy nội dung thật theo encoding, không phải ô hiển thị
+        }
         b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
     }
     pub(crate) fn jump(&mut self, s: &str) -> bool {
