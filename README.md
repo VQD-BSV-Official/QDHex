@@ -44,9 +44,6 @@ Thank you for supporting **QDHex**!
   <img src="./docs/images/mockup.png">
 </p>
 
-| Unknown Byte Search |
-|:---:|
-| <img src="./docs/images/find.png" width="300"> |
 
 
 ## Project Structure
