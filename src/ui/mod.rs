@@ -1,6 +1,6 @@
 use eframe::egui::{self, pos2, Align, Align2, FontId, Frame, Key, Layout, Margin, Modifiers, Rect, RichText, Sense, Stroke, TextStyle, Vec2};
 use std::path::PathBuf;
-use crate::util::{ENC, FMT, compact_float, decode, inspect, off};
+use crate::util::{BPR, COLS, ENC, FMT, compact_float, decode, inspect, off};
 use crate::app::App;
 
 const CTX: usize = 3; // số byte hiện thêm trước và sau mỗi kết quả Find All
@@ -39,6 +39,8 @@ impl eframe::App for App {
         s.set_string("theme", self.theme.to_string());
         s.set_string("fmt", self.fmt.to_string());
         s.set_string("enc2", self.enc.to_string());
+        s.set_string("bpr", self.bpr.to_string());
+        s.set_string("cols", self.cols.to_string());
         s.set_string("hide_insp", self.hide_insp.to_string());
     }
 
@@ -171,6 +173,27 @@ impl eframe::App for App {
                             let ico = (self.enc == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
                             if mi(ui, ico, e.0, "") {
                                 self.enc = i;
+                            }
+                        }
+                    });
+                    msub(ui, "Bytes per row", &self.bpr.to_string(), |ui| {
+                        for n in BPR {
+                            let ico = (self.bpr == n).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                            if mi(ui, ico, &n.to_string(), "") {
+                                self.bpr = n;
+                            }
+                        }
+                        msep(ui);
+                        let ico = (!BPR.contains(&self.bpr)).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                        if mi(ui, ico, "Custom…", "") {
+                            self.bpr_dlg = Some(self.bpr.to_string());
+                        }
+                    });
+                    msub(ui, "Show columns", COLS[self.cols], |ui| {
+                        for (i, n) in COLS.iter().enumerate() {
+                            let ico = (self.cols == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                            if mi(ui, ico, n, "") {
+                                self.cols = i;
                             }
                         }
                     });
@@ -597,7 +620,7 @@ impl eframe::App for App {
             if let Some(mut b) = t.blk.take() {
                 let mx = t.maxsel();
                 let (keep, ok) = select_block::show(ctx, &mut b, mx);
-                let done = ok && b.range(mx).map(|(s, e)| (t.anc, t.sel, t.nib, t.top) = (s, e, None, (s / 16).saturating_sub(1))).is_ok();
+                let done = ok && b.range(mx).map(|(s, e)| (t.anc, t.sel, t.nib, t.top) = (s, e, None, (s / t.bpr.max(1)).saturating_sub(1))).is_ok();
                 if !done && keep && !ctx.input(|i| i.key_pressed(Key::Escape)) {
                     t.blk = Some(b);
                 }
@@ -757,7 +780,29 @@ impl eframe::App for App {
                 });
             });
         }
-        let lock = self.closing.is_some() || self.quit_ask;
+        if let Some(mut s) = self.bpr_dlg.take() {
+            let (mut keep, mut ok, mut cancel) = (true, false, false);
+            let n = s.trim().parse::<usize>().ok().filter(|n| (1..=64).contains(n));
+            egui::Window::new("Bytes per row").open(&mut keep).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+                ui.label(RichText::new("1 – 64").size(12.5).color(p.dim));
+                let r = ui.add(egui::TextEdit::singleline(&mut s).font(TextStyle::Monospace).margin(Margin::symmetric(10, 8)));
+                ok = (r.lost_focus() || r.has_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
+                r.request_focus();
+                if n.is_none() {
+                    ui.label(RichText::new("Enter a number from 1 to 64").size(12.5).color(p.red));
+                }
+                ui.horizontal(|ui| {
+                    ok |= pbtn(ui, "OK", true);
+                    cancel = pbtn(ui, "Cancel", false);
+                });
+            });
+            match n {
+                Some(n) if ok => self.bpr = n,
+                _ if keep && !cancel && !ctx.input(|i| i.key_pressed(Key::Escape)) => self.bpr_dlg = Some(s),
+                _ => {}
+            }
+        }
+        let lock = self.closing.is_some() || self.quit_ask || self.bpr_dlg.is_some();
         egui::CentralPanel::default().frame(Frame::new().fill(p.bg)).show(ctx, |ui| {
             if let Some(k) = cmp_k {
                 let c = &mut self.cmps[k];
@@ -769,7 +814,7 @@ impl eframe::App for App {
             match self.tabs.get_mut(self.cur) {
                 Some(t) => {
                     (t.fmt, t.enc) = (self.fmt, self.enc);
-                    t.grid(ui, lock);
+                    t.grid(ui, lock, self.bpr as u64, self.cols);
                     (self.fmt, self.enc) = (t.fmt, t.enc);
                 }
                 None => {

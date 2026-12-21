@@ -15,6 +15,9 @@ pub(crate) struct App {
     pub(crate) find: FindDlg,
     pub(crate) be: bool,        // Data inspector: big endian
     pub(crate) hide_insp: bool, // ẩn Data inspector
+    pub(crate) bpr: usize,  // byte mỗi hàng, 1..=64, dùng chung cho mọi tab
+    pub(crate) cols: usize, // 0 Hex + Text, 1 Hex only, 2 Text only
+    pub(crate) bpr_dlg: Option<String>, // hộp thoại Custom bytes per row
     pub(crate) theme: usize,    // 0 System, 1 Light, 2 Dark
     pub(crate) disk: Option<crate::ui::disk::DiskDlg>, // hộp thoại chọn ổ/phân vùng
     pub(crate) sec: Option<crate::ui::disk::SecDlg>,   // hộp thoại chọn sector size
@@ -77,6 +80,7 @@ impl App {
                 n.sel = o.sel.min(n.len.saturating_sub(1));
                 n.anc = n.sel;
                 n.top = o.top;
+                n.bpr = o.bpr;
                 (n.fmt, n.enc) = (o.fmt, o.enc);
                 n.finds = std::mem::take(&mut o.finds);
                 n.fcur = o.fcur;

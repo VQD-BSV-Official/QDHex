@@ -22,6 +22,8 @@ pub(crate) fn wr(f: &File, mut b: &[u8], mut o: u64) -> io::Result<()> {
 }
 
 pub(crate) const FMT: [(&str, u32, &str); 3] = [("Hex", 16, "0x"), ("Decimal", 10, ""), ("Octal", 8, "0o")];
+pub(crate) const BPR: [usize; 6] = [8, 16, 24, 32, 48, 64];
+pub(crate) const COLS: [&str; 3] = ["Hex + Text", "Hex only", "Text only"];
 pub(crate) const RH: f32 = 20.0;
 
 pub(crate) fn off(o: u64, f: usize, w: usize) -> String {

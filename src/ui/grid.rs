@@ -16,44 +16,75 @@ fn cls(b: u8) -> u8 {
 }
 
 impl Tab {
-    pub(crate) fn grid(&mut self, ui: &mut egui::Ui, lock: bool) {
+    pub(crate) fn grid(&mut self, ui: &mut egui::Ui, lock: bool, n: u64, cols: usize) {
         if self.f.is_none() && !self.untitled {
             ui.centered_and_justified(|ui| ui.weak("Ctrl+O to open a file"));
             return;
+        }
+        // đổi số byte mỗi hàng: giữ nguyên vị trí đang xem
+        if self.bpr != n {
+            if self.bpr > 0 {
+                self.top = self.top * self.bpr / n;
+            }
+            self.bpr = n;
+        }
+        let nc = n as usize;
+        let (show_hex, show_txt) = (cols != 2, cols != 1);
+        if !show_txt {
+            self.ascii = false;
+        } else if !show_hex {
+            self.ascii = true;
+            self.nib = None;
         }
         let font = FontId::monospace(14.0);
         let cw = ui.fonts(|f| f.glyph_width(&font, '0'));
         let dw = off(self.len.saturating_sub(1), self.fmt, 8).len(); // cột offset co giãn theo kích thước file
         let avail = ui.available_rect_before_wrap();
         let sbw = 12.0;
-        let (gx, total) = (avail.left() + 16.0, (self.len + self.untitled as u64).div_ceil(16));
-        let rps = if self.ss >= 16 { self.ss / 16 } else { 0 }; // hàng dữ liệu mỗi sector; 0 = không chia sector
-        let hx = gx + (dw as f32 + 2.5) * cw;
-        let gap = cw; // khoảng cách thêm giữa byte 07 và 08
-        let ax = hx + 50.0 * cw + gap;
-        let cx = |c: usize| hx + c as f32 * 3.0 * cw + if c >= 8 { gap } else { 0.0 };
+        let total = (self.len + self.untitled as u64).div_ceil(n);
+        // hàng dữ liệu mỗi sector; 0 = không chia (cả khi sector không chia hết cho số byte mỗi hàng)
+        let rps = if self.ss >= n && self.ss % n == 0 { self.ss / n } else { 0 };
+        // vị trí tính từ mép trái cột offset; cứ 8 byte cách thêm một ô
+        let rhx = (dw as f32 + 2.5) * cw;
+        let rcx = |c: usize| c as f32 * 3.0 * cw + (c / 8) as f32 * cw;
+        let rax = rhx + if show_hex { rcx(nc - 1) + 5.0 * cw } else { 0.0 };
+        let ename = format!("Text · {} ▾", ENC[self.enc].1);
+        let ew = (ename.chars().count() as f32 + 1.0) * cw;
+        let content = 32.0 + if show_txt { rax + (n as f32 * cw).max(ew) } else { rax - 3.0 * cw };
+        let maxx = (content - (avail.width() - sbw)).max(0.0);
+        let hbar = if maxx > 0.0 { sbw } else { 0.0 };
+        self.xoff = self.xoff.clamp(0.0, maxx);
         let pl = pal(ui);
-        let rows = ((avail.height() / RH) as u64).saturating_sub(1).max(1);
+        let rows = (((avail.height() - hbar) / RH) as u64).saturating_sub(1).max(1);
         let vis = |t: u64| slots(t, rows, total, rps).iter().filter(|s| !s.0).count() as u64;
         let mut maxtop = total.saturating_sub(rows);
         while rps > 0 && maxtop + 1 < total && maxtop + vis(maxtop) < total {
             maxtop += 1; // dải sector chiếm bớt ô nên trang cuối có ít hàng dữ liệu hơn
         }
-        let gr = Rect::from_min_max(avail.min, pos2(avail.right() - sbw, avail.bottom()));
+        let gr = Rect::from_min_max(avail.min, pos2(avail.right() - sbw, avail.bottom() - hbar));
         let sb = Rect::from_min_max(pos2(avail.right() - sbw, avail.top()), avail.max);
 
         let r = ui.interact(gr, ui.id().with("g"), Sense::click_and_drag());
         if r.hovered() {
             self.acc += ui.input(|i| i.raw_scroll_delta.y);
-            let n = (self.acc / RH).trunc();
-            self.acc -= n * RH;
-            self.top = self.top.saturating_add_signed(-(n as i64));
+            let step = (self.acc / RH).trunc();
+            self.acc -= step * RH;
+            self.top = self.top.saturating_add_signed(-(step as i64));
+            self.xoff = (self.xoff - ui.input(|i| i.raw_scroll_delta.x)).clamp(0.0, maxx); // Shift + lăn chuột
         }
         let sr = ui.interact(sb, ui.id().with("sb"), Sense::click_and_drag());
         if let (true, Some(p)) = (sr.dragged() || sr.clicked(), sr.interact_pointer_pos()) {
             // f64: kéo thumb chỉ cần chính xác tương đối, vị trí chính xác đã có Go to
             self.top = (((p.y - sb.top()) / sb.height()).clamp(0.0, 1.0) as f64 * maxtop as f64) as u64;
         }
+        // thanh cuộn ngang
+        let xb = Rect::from_min_max(pos2(avail.left(), avail.bottom() - hbar), pos2(gr.right(), avail.bottom()));
+        let xr = ui.interact(xb, ui.id().with("xb"), Sense::click_and_drag());
+        let xw = (xb.width() * xb.width() / content).max(28.0).min(xb.width());
+        if let (true, Some(p)) = (maxx > 0.0 && (xr.dragged() || xr.clicked()), xr.interact_pointer_pos()) {
+            self.xoff = ((p.x - xb.left() - xw / 2.0) / (xb.width() - xw).max(1.0)).clamp(0.0, 1.0) * maxx;
+        }
+        let gx = avail.left() + 16.0 - self.xoff;
         let hr = ui.interact(
             Rect::from_min_size(pos2(gx, avail.top()), Vec2::new(dw as f32 * cw, RH)),
             ui.id().with("oh"),
@@ -67,9 +98,17 @@ impl Tab {
         if press || r.dragged() {
             if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
                 let row = ((p.y - avail.top()) / RH).floor() as i64 - 1;
-                let u = p.x - hx;
-                let uh = if u >= 24.0 * cw + gap { u - gap } else { u.min(24.0 * cw - 0.01) };
-                let col = (if p.x >= ax { (p.x - ax) / cw } else { uh / (3.0 * cw) }).clamp(0.0, 15.0) as u64;
+                let (hx, ax) = (gx + rhx, gx + rax);
+                let in_txt = show_txt && (!show_hex || p.x >= ax);
+                let col = if in_txt {
+                    ((p.x - ax) / cw).max(0.0) as u64
+                } else {
+                    // mỗi nhóm 8 byte rộng 25 ô (kể cả khoảng cách nhóm)
+                    let u = (p.x - hx).max(0.0);
+                    let grp = (u / (25.0 * cw)).floor();
+                    grp as u64 * 8 + (((u - grp * 25.0 * cw) / (3.0 * cw)) as u64).min(7)
+                }
+                .min(n - 1);
                 if !(press && (row < 0 || p.x < hx)) {
                     if r.dragged() {
                         // kéo ra ngoài vùng lưới thì tự cuộn
@@ -84,13 +123,13 @@ impl Tab {
                     let k = row.clamp(0, rows as i64 - 1) as usize;
                     // bấm vào dải sector thì lấy hàng dữ liệu liền sau
                     let dr = sl.iter().skip(k).chain(sl.iter().rev()).find(|s| !s.0).map_or(self.top, |s| s.1);
-                    let i = (dr * 16 + col).min(self.maxsel());
+                    let i = (dr * n + col).min(self.maxsel());
                     self.sel = i;
                     if press {
                         if !ui.input(|i| i.modifiers.shift) {
                             self.anc = i; // Shift+click giữ nguyên neo để mở rộng vùng chọn
                         }
-                        self.ascii = p.x >= ax;
+                        self.ascii = in_txt;
                         self.note = None;
                     }
                     self.nib = None;
@@ -104,12 +143,12 @@ impl Tab {
             let (mut d, mut sh) = (0i64, false);
             ui.input(|i| {
                 sh = i.modifiers.shift;
-                let pg = 16 * rows as i64;
+                let pg = (n * rows) as i64;
                 for (k, v) in [
                     (Key::ArrowLeft, -1i64),
                     (Key::ArrowRight, 1),
-                    (Key::ArrowUp, -16),
-                    (Key::ArrowDown, 16),
+                    (Key::ArrowUp, -(n as i64)),
+                    (Key::ArrowDown, n as i64),
                     (Key::PageUp, -pg),
                     (Key::PageDown, pg),
                 ] {
@@ -179,10 +218,10 @@ impl Tab {
         }
         follow |= std::mem::take(&mut self.reveal);
         if std::mem::take(&mut self.center) {
-            self.top = (self.sel / 16).saturating_sub(rows / 2);
+            self.top = (self.sel / n).saturating_sub(rows / 2);
         }
         if follow {
-            let sr = self.sel / 16;
+            let sr = self.sel / n;
             if sr < self.top {
                 self.top = sr;
             } else if rps == 0 {
@@ -196,10 +235,20 @@ impl Tab {
             }
         }
         self.top = self.top.min(maxtop);
+        if follow && maxx > 0.0 {
+            // cuộn ngang để thấy ô đang chọn
+            let c = (self.sel % n) as usize;
+            let (a, b) = if self.ascii { (rax + c as f32 * cw, cw) } else { (rhx + rcx(c), 2.0 * cw) };
+            let (a, b) = (a + 16.0, a + 16.0 + b);
+            self.xoff = self.xoff.min(a - cw).max(b + cw - gr.width()).clamp(0.0, maxx);
+        }
+        let gx = avail.left() + 16.0 - self.xoff;
+        let (hx, ax) = (gx + rhx, gx + rax);
+        let cx = |c: usize| hx + rcx(c);
 
         let sl = slots(self.top, rows, total, rps);
-        let start = self.top * 16;
-        let want = (sl.iter().filter(|s| !s.0).count() as u64 * 16).min(self.len.saturating_sub(start)) as usize;
+        let start = self.top * n;
+        let want = (sl.iter().filter(|s| !s.0).count() as u64 * n).min(self.len.saturating_sub(start)) as usize;
         let (buf, fl, e) = self.chunk2(start, want, true);
         let got = want;
         self.err = e;
@@ -207,10 +256,10 @@ impl Tab {
         // UTF-8 (nhiều byte): giải mã cả cửa sổ, đọc lùi/tiến vài byte để ký tự bị cắt ngang hàng vẫn đúng
         let pre = start.min(4) as usize;
         let cells = (self.enc == 1).then(|| decode(&self.bytes(start - pre as u64, pre + want + 4), self.enc));
-        let pt = ui.painter_at(avail);
+        let pt = ui.painter_at(Rect::from_min_max(avail.min, pos2(gr.right(), avail.bottom())));
         let (lo, hi) = (self.sel.min(self.anc), self.sel.max(self.anc));
         let hover = ui.input(|i| i.pointer.hover_pos()).filter(|h| gr.contains(*h));
-        let selc = (self.sel % 16) as usize;
+        let selc = (self.sel % n) as usize;
 
         // hàng tiêu đề
         let hdr = Rect::from_min_size(avail.min, Vec2::new(gr.width(), RH));
@@ -218,19 +267,22 @@ impl Tab {
         pt.hline(avail.left()..=gr.right(), hdr.bottom(), Stroke::new(1.0_f32, pl.line));
         let hc = hdr.center().y;
         pt.text(pos2(gx, hc), Align2::LEFT_CENTER, &FMT[self.fmt].0[..3], font.clone(), if hr.hovered() { pl.accent_fg } else { pl.accent });
-        for c in 0..16usize {
+        for c in (0..nc).filter(|_| show_hex) {
             let x = cx(c);
             if c == selc {
                 pt.rect_filled(Rect::from_min_size(pos2(x - cw * 0.25, hdr.top() + 3.0), Vec2::new(2.5 * cw, RH - 6.0)), 4.0, pl.accent_bg);
             }
             pt.text(pos2(x, hc), Align2::LEFT_CENTER, format!("{c:02X}"), font.clone(), if c == selc { pl.accent_fg } else { pl.dim });
         }
-        let (eh, ename) = (ui.id().with("enc"), format!("Text · {} ▾", ENC[self.enc].1));
-        let er = ui.interact(Rect::from_min_size(pos2(ax - 6.0, avail.top()), Vec2::new((ename.chars().count() as f32 + 1.0) * cw, RH)), eh, Sense::click());
+        let eh = ui.id().with("enc");
+        let erect = Rect::from_min_size(pos2(ax - 6.0, avail.top()), Vec2::new(ew, RH));
+        let er = ui.interact(if show_txt { erect.intersect(gr) } else { Rect::NOTHING }, eh, Sense::click());
         if er.hovered() {
             pt.rect_filled(er.rect.shrink2(Vec2::new(0.0, 3.0)), 5.0, pl.hover);
         }
-        pt.text(pos2(ax, hc), Align2::LEFT_CENTER, ename, font.clone(), pl.accent);
+        if show_txt {
+            pt.text(pos2(ax, hc), Align2::LEFT_CENTER, ename, font.clone(), pl.accent);
+        }
         if er.clicked() {
             ui.memory_mut(|m| m.toggle_popup(eh));
         }
@@ -247,8 +299,8 @@ impl Tab {
         // vùng chọn vẽ liền theo hàng, snap pixel để không lộ khe/seam; chỉ bo các góc lồi
         let ppp = ui.ctx().pixels_per_point();
         let sn = |v: f32| (v * ppp).round() / ppp;
-        let (lr, hr) = (lo / 16, hi / 16);
-        let ex = |r: u64| (lr..=hr).contains(&r).then(|| (if r == lr { (lo % 16) as usize } else { 0 }, if r == hr { (hi % 16) as usize } else { 15 }));
+        let (lr, hr) = (lo / n, hi / n);
+        let ex = |r: u64| (lr..=hr).contains(&r).then(|| (if r == lr { (lo % n) as usize } else { 0 }, if r == hr { (hi % n) as usize } else { nc - 1 }));
         let span = |asc: bool, q: (usize, usize)| if asc { (ax + q.0 as f32 * cw, ax + (q.1 + 1) as f32 * cw) } else { (cx(q.0) - cw * 0.25, cx(q.1) + cw * 2.25) };
         let grp = Stroke::new(1.0_f32, pl.line.gamma_multiply(0.7));
         for (si, &(band, dr)) in sl.iter().enumerate() {
@@ -262,12 +314,12 @@ impl Tab {
                 pt.text(pos2(gx, y + RH / 2.0), Align2::LEFT_CENTER, t, FontId::proportional(13.0), pl.accent);
                 continue;
             }
-            let o = dr * 16;
+            let o = dr * n;
             if o >= self.len + self.untitled as u64 {
                 break;
             }
             let row = Rect::from_min_max(pos2(avail.left(), y), pos2(gr.right(), y + RH));
-            let cur = self.sel / 16 == dr;
+            let cur = self.sel / n == dr;
             if cur {
                 pt.rect_filled(row, 0.0, pl.accent.gamma_multiply(0.07));
                 pt.rect_filled(Rect::from_min_size(row.min, Vec2::new(2.5, RH)), 0.0, pl.accent);
@@ -277,7 +329,9 @@ impl Tab {
                 pt.rect_filled(row, 0.0, pl.text.gamma_multiply(0.018));
             }
             // vạch chia nhóm 8 byte và vạch ngăn cột text
-            pt.vline(hx + 23.5 * cw + gap / 2.0, y..=y + RH, grp);
+            for c in (8..nc).step_by(8).filter(|_| show_hex) {
+                pt.vline(cx(c) - cw, y..=y + RH, grp);
+            }
             pt.vline(ax - cw * 0.9, y..=y + RH, grp);
             let cy = y + RH / 2.0;
             pt.text(pos2(gx, cy), Align2::LEFT_CENTER, off(o, self.fmt, dw), font.clone(), if cur { pl.accent_fg } else { pl.dim });
@@ -285,7 +339,7 @@ impl Tab {
                 // hàng liền kề trên màn hình (dải sector chen giữa thì không tính là liền)
                 let p = (dr > 0 && !(rps > 0 && dr % rps == 0)).then(|| ex(dr - 1)).flatten();
                 let n = (!(rps > 0 && (dr + 1) % rps == 0)).then(|| ex(dr + 1)).flatten();
-                for asc in [false, true] {
+                for asc in [false, true].into_iter().filter(|&a| if a { show_txt } else { show_hex }) {
                     let m = span(asc, e);
                     let (p, n) = (p.map(|q| span(asc, q)), n.map(|q| span(asc, q)));
                     let k = |b: bool| if b { 4 } else { 0 };
@@ -298,30 +352,39 @@ impl Tab {
                     pt.rect_filled(Rect::from_min_max(pos2(sn(m.0), sn(y)), pos2(sn(m.1), sn(y + RH))), rad, pl.accent.gamma_multiply(0.28));
                 }
             }
-            for c in 0..16u64 {
+            for c in 0..n {
                 let i = o + c;
                 if i > self.len || (i == self.len && !(self.untitled && i == self.sel)) {
                     break;
                 }
-                let k = ((dr - self.top) * 16 + c) as usize;
+                let k = ((dr - self.top) * n + c) as usize;
                 let b = (k < got).then(|| buf[k]);
                 let md = fl.get(k).copied().unwrap_or(false); // byte đã sửa / chèn
                 let (hxp, axp) = (cx(c as usize), ax + c as f32 * cw);
                 let hrect = Rect::from_min_size(pos2(hxp - cw * 0.25, y + 1.0), Vec2::new(2.5 * cw, RH - 2.0));
                 let arect = Rect::from_min_size(pos2(axp, y + 1.0), Vec2::new(cw, RH - 2.0));
                 let insel = (lo..=hi).contains(&i);
-                if md {
+                if md && show_hex {
                     pt.rect_filled(hrect, 4.0, pl.amber.gamma_multiply(0.14));
+                }
+                if md && show_txt {
                     pt.rect_filled(arect, 3.0, pl.amber.gamma_multiply(0.14));
                 }
                 if i == self.sel {
                     let hl = pl.accent.gamma_multiply(0.3);
-                    pt.rect_filled(hrect, 4.0, hl);
-                    pt.rect_filled(arect, 4.0, hl);
+                    for (show, r) in [(show_hex, hrect), (show_txt, arect)] {
+                        if show {
+                            pt.rect_filled(r, 4.0, hl);
+                        }
+                    }
                     // viền sáng ở cột đang nhập, mờ hơn ở cột còn lại
                     let (hs, asc) = if self.ascii { (0.3, 1.0) } else { (1.0, 0.3) };
-                    pt.rect_stroke(hrect, 4.0, Stroke::new(1.2_f32, pl.accent.gamma_multiply(hs)), StrokeKind::Inside);
-                    pt.rect_stroke(arect, 4.0, Stroke::new(1.2_f32, pl.accent.gamma_multiply(asc)), StrokeKind::Inside);
+                    if show_hex {
+                        pt.rect_stroke(hrect, 4.0, Stroke::new(1.2_f32, pl.accent.gamma_multiply(hs)), StrokeKind::Inside);
+                    }
+                    if show_txt {
+                        pt.rect_stroke(arect, 4.0, Stroke::new(1.2_f32, pl.accent.gamma_multiply(asc)), StrokeKind::Inside);
+                    }
                 }
                 let editing = i == self.sel && self.nib.is_some();
                 let txt = match (i == self.sel, self.nib, b) {
@@ -340,8 +403,10 @@ impl Tab {
                     2 => pl.ctrl,
                     _ => pl.high,
                 };
-                pt.text(pos2(hxp, cy), Align2::LEFT_CENTER, txt, font.clone(), col);
-                if i >= self.len {
+                if show_hex {
+                    pt.text(pos2(hxp, cy), Align2::LEFT_CENTER, txt, font.clone(), col);
+                }
+                if i >= self.len || !show_txt {
                     continue;
                 }
                 let ch = if let Some(cs) = &cells {
@@ -362,6 +427,15 @@ impl Tab {
                 pt.text(pos2(axp, cy), Align2::LEFT_CENTER, ch, font.clone(), tc);
             }
         }
+
+        if maxx > 0.0 {
+            let pb = ui.painter_at(xb);
+            pb.rect_filled(xb, 0.0, pl.bg);
+            let tx = xb.left() + self.xoff / maxx * (xb.width() - xw);
+            let act = xr.hovered() || xr.dragged();
+            pb.rect_filled(Rect::from_min_size(pos2(tx, xb.top() + 3.0), Vec2::new(xw, sbw - 6.0)), 3.0, if act { pl.dim } else { pl.faint });
+        }
+        let pt = ui.painter_at(avail);
 
         // thanh cuộn mảnh
         if maxtop > 0 {
