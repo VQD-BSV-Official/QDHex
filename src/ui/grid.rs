@@ -235,6 +235,7 @@ impl Tab {
             }
         }
         self.top = self.top.min(maxtop);
+        self.vis_rows = rows;
         if follow && maxx > 0.0 {
             // cuộn ngang để thấy ô đang chọn
             let c = (self.sel % n) as usize;

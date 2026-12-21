@@ -20,6 +20,8 @@ pub(crate) struct Tab {
     pub(crate) acc: f32,
     pub(crate) bpr: u64,  // số byte mỗi hàng ở lần vẽ gần nhất; `top` tính theo giá trị này
     pub(crate) xoff: f32, // cuộn ngang của lưới hex
+    pub(crate) vis_rows: u64, // số hàng đang hiển thị, cho khung trên thanh entropy
+    pub(crate) ent: crate::ui::entropy::Entropy,
     pub(crate) edit: BTreeMap<u64, u8>, // overlay ghi đè, khóa là offset vật lý
     pub(crate) dels: Dels,
     pub(crate) ins: BTreeMap<u64, Vec<u8>>, // khối byte chèn thêm: khóa là offset vật lý, khối nằm ngay trước byte đó

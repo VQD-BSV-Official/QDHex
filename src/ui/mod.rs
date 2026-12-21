@@ -7,10 +7,12 @@ const CTX: usize = 3; // số byte hiện thêm trước và sau mỗi kết qu�
 pub(crate) mod dialogs;
 pub(crate) mod compare;
 pub(crate) mod disk;
+pub(crate) mod entropy;
 mod grid;
 mod widgets;
 
 use dialogs::select_block::{self, Blk};
+use entropy::ENT;
 use widgets::{MENU_W, Pal, bar, caption, chk, menu_w, mi, msep, msub, mt, pbtn, seg, short, tab, tbtn, vsep};
 pub(crate) use widgets::{apply, THEMES};
 
@@ -41,6 +43,7 @@ impl eframe::App for App {
         s.set_string("enc2", self.enc.to_string());
         s.set_string("bpr", self.bpr.to_string());
         s.set_string("cols", self.cols.to_string());
+        s.set_string("ent", self.ent.to_string());
         s.set_string("hide_insp", self.hide_insp.to_string());
     }
 
@@ -194,6 +197,14 @@ impl eframe::App for App {
                             let ico = (self.cols == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
                             if mi(ui, ico, n, "") {
                                 self.cols = i;
+                            }
+                        }
+                    });
+                    msub(ui, "Entropy bar", ENT[self.ent], |ui| {
+                        for (i, n) in ENT.iter().enumerate() {
+                            let ico = (self.ent == i).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                            if mi(ui, ico, n, "") {
+                                self.ent = i;
                             }
                         }
                     });
@@ -803,6 +814,17 @@ impl eframe::App for App {
             }
         }
         let lock = self.closing.is_some() || self.quit_ask || self.bpr_dlg.is_some();
+        if self.ent > 0 && cmp_k.is_none() {
+            if let Some(t) = self.tabs.get_mut(self.cur) {
+                let graph = self.ent == 2;
+                // thêm sau Data inspector nên nằm giữa lưới hex và inspector
+                egui::SidePanel::right(if graph { "ent_graph" } else { "ent_slim" })
+                    .resizable(false)
+                    .exact_width(if graph { 64.0 } else { 20.0 })
+                    .frame(Frame::new().fill(p.bg))
+                    .show(ctx, |ui| t.entropy_bar(ui, graph, lock));
+            }
+        }
         egui::CentralPanel::default().frame(Frame::new().fill(p.bg)).show(ctx, |ui| {
             if let Some(k) = cmp_k {
                 let c = &mut self.cmps[k];
