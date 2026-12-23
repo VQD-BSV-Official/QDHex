@@ -34,6 +34,32 @@ fn kv(ui: &mut egui::Ui, p: &Pal, k: &str, v: String) {
     ui.label(RichText::new(v).monospace().size(12.5).color(p.text));
 }
 
+const PICKS_W: f32 = 260.0; // bề ngang cần cho ô số byte và nút chọn cột
+
+impl App {
+    // ô "Bytes per row" và nút H + T | Hex | Text, căn phải
+    fn view_picks(&mut self, ui: &mut egui::Ui) {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                seg(ui, "cols", &["H + T", "Hex", "Text"], &mut self.cols);
+                ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.menu_button(format!("{} bytes ⏷", self.bpr), |ui| {
+                    menu_w(ui, MENU_W);
+                    for n in BPR {
+                        let ico = (self.bpr == n).then(|| egui::include_image!("../../assets/icons/check.svg"));
+                        if mi(ui, ico, &n.to_string(), "") {
+                            self.bpr = n;
+                        }
+                    }
+                    msep(ui);
+                    if mi(ui, None, "Custom…", "") {
+                        self.bpr_dlg = Some(self.bpr.to_string());
+                    }
+                }).response.on_hover_text("Bytes per row");
+                });
+    }
+}
+
 impl eframe::App for App {
     // eframe tự gọi định kỳ và khi thoát (cần feature "persistence")
     fn save(&mut self, s: &mut dyn eframe::Storage) {
@@ -168,7 +194,9 @@ impl eframe::App for App {
                     f3p |= mi(ui, None, "Find previous", "Shift+F3");
                     msep(ui);
                     goto |= mi(ui, Some(egui::include_image!("../../assets/icons/goto.svg")), "Go to", "Ctrl+G");
-                    msep(ui);
+                });
+                ui.menu_button("Analyze", |ui| {
+                    menu_w(ui, MENU_W);
                     cmp_open |= mi(ui, Some(egui::include_image!("../../assets/icons/compare.svg")), "Compare files…", "Ctrl+K");
                 });
                 ui.menu_button("View", |ui| {
@@ -238,6 +266,7 @@ impl eframe::App for App {
         });
         let goto_on = self.tabs.get(self.cur).is_some_and(|t| t.goto.is_some());
         egui::TopBottomPanel::top("tool").frame(bar(&p, 5)).show(ctx, |ui| {
+            let mut wrap = false;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 nw |= tbtn(ui, egui::include_image!("../../assets/icons/new.svg"), "New (Ctrl+N)", false, true);
@@ -272,7 +301,16 @@ impl eframe::App for App {
                 ff |= tbtn(ui, egui::include_image!("../../assets/icons/find.svg"), "Find (Ctrl+F)", self.find.open, true);
                 vsep(ui);
                 cmp_open |= tbtn(ui, egui::include_image!("../../assets/icons/compare.svg"), "Compare files (Ctrl+K)", false, true);
+                // đủ rộng thì hai ô chọn nằm sát mép phải cùng hàng
+                if ui.available_width() >= PICKS_W {
+                    self.view_picks(ui);
+                } else {
+                    wrap = true;
+                }
             });
+            if wrap {
+                ui.horizontal(|ui| self.view_picks(ui));
+            }
         });
         let mut kill = None;
         let mut ckill: Option<usize> = None;
