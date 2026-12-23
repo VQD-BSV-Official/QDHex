@@ -229,14 +229,6 @@ pub(crate) fn msep(ui: &mut egui::Ui) {
     ui.painter().hline(r.shrink2(Vec2::new(8.0, 0.0)).x_range(), r.center().y, Stroke::new(1.0_f32, p.line));
 }
 
-pub(crate) fn mt(ui: &mut egui::Ui, text: &str, weak: bool) {
-    let p = pal(ui);
-    let w = ui.available_width();
-    let (r, _) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::hover());
-    let (col, z) = if weak { (p.dim, 12.5) } else { (p.text, 14.0) };
-    ui.painter().text(pos2(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, text, FontId::proportional(z), col);
-}
-
 // ───────────── tab ─────────────
 // folder = true: tab kiểu thư mục dính liền vùng hex (thanh tab file); false: viên thuốc (tab kết quả Find)
 // trả về (bấm chọn, bấm đóng)

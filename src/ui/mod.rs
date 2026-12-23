@@ -12,7 +12,7 @@ mod grid;
 mod widgets;
 
 use dialogs::{export, select_block::{self, Blk}};
-use widgets::{MENU_W, Pal, bar, caption, chk, menu_w, mi, msep, msub, mt, pbtn, seg, short, tab, tbtn, vsep};
+use widgets::{MENU_W, Pal, bar, caption, chk, menu_w, mi, msep, msub, pbtn, seg, short, tab, tbtn, vsep};
 pub(crate) use widgets::{apply, THEMES};
 
 // nhóm chữ số theo nghìn: 82134 -> "82,134"
@@ -36,7 +36,48 @@ fn kv(ui: &mut egui::Ui, p: &Pal, k: &str, v: String) {
 
 const PICKS_W: f32 = 260.0; // bề ngang cần cho ô số byte và nút chọn cột
 
+const PAYPAL: &str = "https://paypal.me/QDaiDev08";
+
 impl App {
+    fn about_dialog(&mut self, ctx: &egui::Context, dim: egui::Color32) {
+        let (mut open, mut close) = (true, ctx.input(|i| i.key_pressed(Key::Escape)));
+        egui::Window::new("About QDHex").open(&mut open).collapsible(false).resizable(false).vscroll(true).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
+            ui.set_width(360.0);
+            ui.vertical_centered(|ui| {
+                ui.add(egui::Image::new(egui::include_image!("../../assets/logo/qdhex.svg")).fit_to_exact_size(Vec2::splat(72.0)));
+                ui.label(RichText::new("QDHex").size(22.0).strong());
+                ui.label(RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION"))).color(dim));
+                ui.label("Hex viewer and editor");
+            });
+            ui.separator();
+            for s in ["Edit files with Paste Write and Undo/Redo", "Open disks, partitions and disk images", "Find and compare files", "Data inspector and entropy bar"] {
+                ui.label(format!("•  {s}"));
+            }
+            ui.separator();
+            ui.label("Author: Vũ Quang Đại");
+            ui.label("Email: QDai.Dev08@gmail.com");
+            ui.label("License: MIT / Apache-2.0");
+            ui.add_space(8.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new("If QDHex helps you, you can support its development.").color(dim));
+                let b = egui::Button::new(RichText::new("Donate with PayPal").strong().color(egui::Color32::WHITE))
+                    .fill(egui::Color32::from_rgb(0, 112, 186))
+                    .min_size(Vec2::new(220.0, 32.0));
+                if ui.add(b).on_hover_text(PAYPAL).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(PAYPAL));
+                }
+                ui.add_space(6.0);
+            });
+            ui.horizontal(|ui| {
+                if ui.button("Copy info").clicked() {
+                    ui.ctx().copy_text(format!("QDHex {} ({} {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| close |= ui.button("Close").clicked());
+            });
+        });
+        self.about = open && !close;
+    }
+
     // ô "Bytes per row" và nút H + T | Hex | Text, căn phải
     fn view_picks(&mut self, ui: &mut egui::Ui) {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -258,9 +299,10 @@ impl eframe::App for App {
                     }
                 });
                 ui.menu_button("Help", |ui| {
-                    menu_w(ui, 190.0);
-                    mt(ui, "QDHex", false);
-                    mt(ui, concat!("Version ", env!("CARGO_PKG_VERSION")), true);
+                    menu_w(ui, MENU_W);
+                    if mi(ui, None, "About QDHex…", "") {
+                        self.about = true;
+                    }
                 });
             });
         });
@@ -312,6 +354,9 @@ impl eframe::App for App {
                 ui.horizontal(|ui| self.view_picks(ui));
             }
         });
+        if self.about {
+            self.about_dialog(ctx, p.dim);
+        }
         let mut kill = None;
         let mut ckill: Option<usize> = None;
         if !self.tabs.is_empty() {
@@ -457,6 +502,7 @@ impl eframe::App for App {
             && self.closing.is_none()
             && !self.quit_ask
             && self.bpr_dlg.is_none()
+            && !self.about
             && self.tabs.get(self.cur).is_some_and(|t| t.goto.is_none() && t.blk.is_none());
         if pst || pw {
             let s = arboard::Clipboard::new().ok().and_then(|mut c| c.get_text().ok());
@@ -889,7 +935,7 @@ impl eframe::App for App {
                 _ => {}
             }
         }
-        let lock = self.closing.is_some() || self.quit_ask || self.bpr_dlg.is_some();
+        let lock = self.closing.is_some() || self.quit_ask || self.bpr_dlg.is_some() || self.about;
         if !self.hide_ent && cmp_k.is_none() {
             if let Some(t) = self.tabs.get_mut(self.cur) {
                 // thêm sau Data inspector nên nằm giữa lưới hex và inspector: Graph sát lưới, Slim sát inspector

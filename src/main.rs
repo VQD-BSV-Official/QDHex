@@ -37,9 +37,23 @@ fn main() -> eframe::Result {
             }
             cc.egui_ctx.set_theme(ui::THEMES[app.theme].1);
             ui::apply(&cc.egui_ctx);
+            add_fallback_font(&cc.egui_ctx);
             Ok(Box::new(app))
         }),
     )
+}
+
+// font mặc định của egui thiếu chữ tiếng Việt (ạ, ệ...): thêm Segoe UI của Windows làm dự phòng
+fn add_fallback_font(ctx: &egui::Context) {
+    let dir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+    let Ok(data) = std::fs::read(std::path::Path::new(&dir).join("Fonts").join("segoeui.ttf")) else { return };
+    ctx.add_font(egui::epaint::text::FontInsert::new(
+        "vi_fallback",
+        egui::FontData::from_owned(data),
+        [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
+            .map(|family| egui::epaint::text::InsertFontFamily { family, priority: egui::epaint::text::FontPriority::Lowest })
+            .into(),
+    ));
 }
 
 fn load_icon() -> egui::IconData {
