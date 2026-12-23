@@ -1,7 +1,7 @@
 use eframe::egui::{self, pos2, Align, Align2, FontId, Frame, Key, Layout, Margin, Modifiers, Rect, RichText, Sense, Stroke, TextStyle, Vec2};
 use std::path::PathBuf;
 use crate::util::{BPR, COLS, ENC, FMT, compact_float, decode, inspect, off};
-use crate::app::App;
+use crate::app::{After, App};
 
 const CTX: usize = 3; // số byte hiện thêm trước và sau mỗi kết quả Find All
 pub(crate) mod dialogs;
@@ -11,7 +11,7 @@ pub(crate) mod entropy;
 mod grid;
 mod widgets;
 
-use dialogs::select_block::{self, Blk};
+use dialogs::{export, select_block::{self, Blk}};
 use widgets::{MENU_W, Pal, bar, caption, chk, menu_w, mi, msep, msub, mt, pbtn, seg, short, tab, tbtn, vsep};
 pub(crate) use widgets::{apply, THEMES};
 
@@ -46,6 +46,10 @@ impl eframe::App for App {
         s.set_string("hide_ent", self.hide_ent.to_string());
     }
 
+    fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+        self.job_filter(raw);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let (mut open, mut save, mut sas, mut goto, mut cls, mut nw, mut exit) = (false, false, false, false, false, false, false);
         let (mut ff, mut f3n, mut f3p, mut pst) = (false, false, false, false);
@@ -53,6 +57,8 @@ impl eframe::App for App {
         let (mut sall, mut sblk, mut del) = (false, false, false);
         let (mut dsk, mut img) = (false, false);
         let mut cmp_open = false;
+        let mut xp = false;
+        self.job_step(ctx);
         let kb = ctx.wants_keyboard_input();
         ctx.input_mut(|i| {
             open = i.consume_key(Modifiers::COMMAND, Key::O);
@@ -62,6 +68,7 @@ impl eframe::App for App {
             cls = i.consume_key(Modifiers::COMMAND, Key::W);
             nw = i.consume_key(Modifiers::COMMAND, Key::N);
             ff = i.consume_key(Modifiers::COMMAND, Key::F);
+            xp = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::E); // phải trước Ctrl+E
             sblk = i.consume_key(Modifiers::COMMAND, Key::E);
             cmp_open = i.consume_key(Modifiers::COMMAND, Key::K);
             dsk = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::D);
@@ -112,6 +119,7 @@ impl eframe::App for App {
                     img |= mi(ui, Some(egui::include_image!("../../assets/icons/image.svg")), "Open disk image…", "Ctrl+Shift+I");
                     save |= mi(ui, Some(egui::include_image!("../../assets/icons/save.svg")), "Save", "Ctrl+S");
                     sas |= mi(ui, Some(egui::include_image!("../../assets/icons/save.svg")), "Save As", "Ctrl+Shift+S");
+                    xp |= mi(ui, Some(egui::include_image!("../../assets/icons/export.svg")), "Export…", "Ctrl+Shift+E");
                     msep(ui);
                     cls |= mi(ui, Some(egui::include_image!("../../assets/icons/close.svg")), "Close tab", "Ctrl+W");
                     msep(ui);
@@ -131,7 +139,7 @@ impl eframe::App for App {
                     }
                     msep(ui);
                     if mi(ui, Some(egui::include_image!("../../assets/icons/copy.svg")), if asc { "Copy text" } else { "Copy hex" }, "Ctrl+C") {
-                        if let Some(t) = self.tabs.get(self.cur) {
+                        if let Some(t) = self.tabs.get_mut(self.cur) {
                             ctx.copy_text(t.copy());
                         }
                     }
@@ -226,6 +234,8 @@ impl eframe::App for App {
                 vsep(ui);
                 dsk |= tbtn(ui, egui::include_image!("../../assets/icons/disk.svg"), "Open disk (Ctrl+Shift+D)", false, true);
                 img |= tbtn(ui, egui::include_image!("../../assets/icons/image.svg"), "Open disk image (Ctrl+Shift+I)", false, true);
+                let ex = self.tabs.get(self.cur).is_some_and(export::can_export);
+                xp |= tbtn(ui, egui::include_image!("../../assets/icons/export.svg"), "Export (Ctrl+Shift+E)", false, ex);
                 vsep(ui);
                 let (cu, cr, has) = self.tabs.get(self.cur).map_or((false, false, false), |t| (!t.undo.is_empty(), !t.redo.is_empty(), true));
                 if tbtn(ui, egui::include_image!("../../assets/icons/undo.svg"), "Undo (Ctrl+Z)", false, cu) {
@@ -240,7 +250,7 @@ impl eframe::App for App {
                 }
                 vsep(ui);
                 if tbtn(ui, egui::include_image!("../../assets/icons/copy.svg"), if asc { "Copy text (Ctrl+C)" } else { "Copy hex (Ctrl+C)" }, false, has) {
-                    if let Some(t) = self.tabs.get(self.cur) {
+                    if let Some(t) = self.tabs.get_mut(self.cur) {
                         ctx.copy_text(t.copy());
                     }
                 }
@@ -290,7 +300,12 @@ impl eframe::App for App {
         egui::TopBottomPanel::bottom("status").frame(Frame::new().fill(p.panel).inner_margin(Margin::symmetric(14, 6))).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if let Some(k) = self.cmp_on.filter(|&k| k < self.cmps.len()) {
+                if self.job.is_some() {
+                    if let Some(t) = self.tabs.get(self.cur) {
+                        kv(ui, &p, "Offset", format!("{}{}", FMT[self.fmt].2, off(t.sel, self.fmt, 1)));
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.job_bar(ui, &p));
+                } else if let Some(k) = self.cmp_on.filter(|&k| k < self.cmps.len()) {
                     compare::status(ui, &self.cmps[k], self.fmt, self.cmp_stale(k));
                 } else if let Some(t) = self.tabs.get(self.cur) {
                     kv(ui, &p, "Offset", format!("{}{}", FMT[self.fmt].2, off(t.sel, self.fmt, 1)));
@@ -592,13 +607,16 @@ impl eframe::App for App {
             self.pick_image();
         }
         self.disk_dialogs(ctx);
+        if xp {
+            self.open_export();
+        }
         if save || sas {
             let i = self.cur;
             if i < self.tabs.len() {
-                if sas || self.tabs[i].untitled {
+                if sas {
                     self.save_as(i);
                 } else {
-                    self.tabs[i].save();
+                    self.save_tab(i);
                 }
             }
         }
@@ -679,15 +697,11 @@ impl eframe::App for App {
                         });
                     match act {
                         Some(1) => {
-                            let ok = if self.tabs[i].untitled {
-                                self.save_as(i)
-                            } else {
-                                self.tabs[i].save();
-                                !self.tabs[i].dirty()
-                            };
-                            if ok {
+                            if self.save_tab(i) {
                                 self.close(i);
                                 self.closing = None;
+                            } else if self.job.is_some() {
+                                (self.after, self.closing) = (Some(After::Close), None);
                             }
                         }
                         Some(2) => {
@@ -731,6 +745,8 @@ impl eframe::App for App {
                     if self.save_all() {
                         self.force = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    } else if self.job.is_some() {
+                        self.after = Some(After::Quit);
                     }
                     self.quit_ask = false;
                 }
@@ -845,6 +861,8 @@ impl eframe::App for App {
                 }
             }
         });
+
+        self.export_dialog(ctx);
 
         if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
             let (r, c) = (ctx.screen_rect(), p.accent);

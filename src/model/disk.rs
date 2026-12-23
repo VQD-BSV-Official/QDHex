@@ -95,6 +95,11 @@ mod sys {
         v
     }
 
+    // ổ đĩa c: có nằm trong [base, base + len) của PhysicalDrive n không
+    pub(crate) fn letter_within(c: char, n: u32, base: u64, len: u64) -> bool {
+        letters().iter().any(|l| l.0 == n && l.2 == c && l.1 >= base && l.1 - base < len)
+    }
+
     pub(crate) fn drives() -> Vec<Drive> {
         let lt = letters();
         let mut out = vec![];
@@ -134,6 +139,7 @@ mod sys {
     use super::*;
     pub(crate) fn open_dev(_: &str) -> io::Result<File> { Err(io::Error::new(io::ErrorKind::Unsupported, "Physical drives are only supported on Windows")) }
     pub(crate) fn drives() -> Vec<Drive> { vec![] }
+    pub(crate) fn letter_within(_: char, _: u32, _: u64, _: u64) -> bool { false }
 }
 
-pub(crate) use sys::{drives, open_dev};
+pub(crate) use sys::{drives, letter_within, open_dev};

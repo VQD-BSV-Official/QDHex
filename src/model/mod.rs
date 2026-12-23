@@ -3,9 +3,11 @@ mod compare;
 pub(crate) mod disk;
 mod edit;
 mod find;
+mod job;
 mod tab;
 
 pub(crate) use compare::{Cmp, Kind, MAXREG};
 pub(crate) use edit::{Dels, Op, Seg, Src};
 pub(crate) use find::{FindDlg, FindRes};
 pub(crate) use tab::Tab;
+pub(crate) use job::{Job, JobKind};

@@ -1,8 +1,19 @@
 use std::{path::PathBuf};
-use crate::model::{Cmp, FindDlg, Tab};
+use crate::model::{Cmp, FindDlg, Job, JobKind, Tab};
+
+// việc làm tiếp khi Job lưu xong
+pub(crate) enum After {
+    Close,
+    Quit,
+}
 
 #[derive(Default)]
 pub(crate) struct App {
+    pub(crate) job: Option<Job>,
+    pub(crate) job_stop: bool,
+    pub(crate) job_x: Option<eframe::egui::Rect>, // vùng nút huỷ
+    pub(crate) after: Option<After>,
+    pub(crate) exp: Option<crate::ui::dialogs::export::ExpDlg>,
     pub(crate) tabs: Vec<Tab>,
     pub(crate) cur: usize,
     pub(crate) fmt: usize, // dùng chung cho mọi tab
@@ -56,44 +67,60 @@ impl App {
         self.cmp_on = None;
     }
 
-    // Save As: ghi ra file mới rồi chuyển tab sang file đó. Trả về true nếu thành công.
+    // true = đã lưu xong ngay; false = huỷ, lỗi hoặc đang chạy Job
+    pub(crate) fn save_tab(&mut self, i: usize) -> bool {
+        let t = &mut self.tabs[i];
+        if t.untitled {
+            return self.save_as(i);
+        }
+        if !t.needs_rewrite() {
+            t.save();
+            return !t.dirty();
+        }
+        let j = Job::new(t, JobKind::Save, t.path.clone(), 0, t.len, false, false);
+        self.start(j);
+        false
+    }
+
+    fn start(&mut self, j: std::io::Result<Job>) {
+        match j {
+            Ok(j) => self.job = Some(j),
+            Err(e) => self.err = Some(format!("Save failed: {e}")),
+        }
+    }
+
+    // Save As: ghi ra file mới bằng Job, xong thì reopen_as chuyển tab sang file đó
     pub(crate) fn save_as(&mut self, i: usize) -> bool {
         let t = &self.tabs[i];
         let init = if t.untitled { "NewFile.bin".to_string() } else { t.name.clone() };
         let Some(p) = rfd::FileDialog::new().set_file_name(init).save_file() else { return false };
         if let Ok(c) = std::fs::canonicalize(&p) {
             if self.tabs[i].path == c {
-                self.tabs[i].save();
-                return !self.tabs[i].dirty();
+                return self.save_tab(i);
             }
             if self.tabs.iter().any(|t| t.path == c) {
                 self.err = Some(format!("{}: already open in another tab", p.display()));
                 return false;
             }
         }
-        if let Err(e) = self.tabs[i].write_to(&p) {
-            self.err = Some(format!("{}: {e}", p.display()));
-            return false;
-        }
-        match Tab::open(std::fs::canonicalize(&p).unwrap_or(p)) {
-            Ok(mut n) => {
-                let o = &mut self.tabs[i];
-                n.sel = o.sel.min(n.len.saturating_sub(1));
-                n.anc = n.sel;
-                n.top = o.top;
-                n.bpr = o.bpr;
-                (n.fmt, n.enc) = (o.fmt, o.enc);
-                n.finds = std::mem::take(&mut o.finds);
-                n.fcur = o.fcur;
-                self.tabs[i] = n;
-                self.err = None;
-                true
-            }
-            Err(e) => {
-                self.err = Some(e);
-                false
-            }
-        }
+        let t = &self.tabs[i];
+        let j = Job::new(t, JobKind::SaveAs, p, 0, t.len, false, false);
+        self.start(j);
+        false
+    }
+
+    pub(crate) fn reopen_as(&mut self, i: usize, p: PathBuf) -> Result<(), String> {
+        let mut n = Tab::open(std::fs::canonicalize(&p).unwrap_or(p))?;
+        let o = &mut self.tabs[i];
+        n.sel = o.sel.min(n.len.saturating_sub(1));
+        n.anc = n.sel;
+        n.top = o.top;
+        n.bpr = o.bpr;
+        (n.fmt, n.enc) = (o.fmt, o.enc);
+        n.finds = std::mem::take(&mut o.finds);
+        n.fcur = o.fcur;
+        self.tabs[i] = n;
+        Ok(())
     }
 
     // Find Next / Find Previous (rev đảo hướng) hoặc Find All
@@ -123,22 +150,7 @@ impl App {
     }
 
     pub(crate) fn save_all(&mut self) -> bool {
-        for i in 0..self.tabs.len() {
-            if !self.tabs[i].dirty() {
-                continue;
-            }
-            if self.tabs[i].untitled {
-                if !self.save_as(i) {
-                    return false;
-                }
-            } else {
-                self.tabs[i].save();
-                if !!self.tabs[i].dirty() {
-                    return false;
-                }
-            }
-        }
-        true
+        (0..self.tabs.len()).all(|i| !self.tabs[i].dirty() || self.save_tab(i))
     }
 
     pub(crate) fn close(&mut self, i: usize) {

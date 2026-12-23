@@ -1,5 +1,5 @@
-use std::{collections::BTreeMap, fs::{File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}};
-use crate::util::{CH, FMT, dec_text, rd, wr};
+use std::{collections::BTreeMap, fs::{File, OpenOptions}, io, path::{Path, PathBuf}};
+use crate::util::{FMT, dec_text, rd, wr};
 use crate::ui::dialogs::select_block::Blk;
 use super::{Dels, Op, Seg, Src, FindRes};
 
@@ -151,28 +151,15 @@ impl Tab {
     pub(crate) fn maxsel(&self) -> u64 {
         if self.untitled { self.len } else { self.len.saturating_sub(1) }
     }
-    // ghi toàn bộ nội dung ảo ra đường dẫn mới
-    pub(crate) fn write_to(&self, p: &Path) -> io::Result<()> {
-        let mut out = File::create(p)?;
-        let mut o = 0u64;
-        while o < self.len {
-            let n = (self.len - o).min(CH) as usize;
-            let (b, _, e) = self.chunk2(o, n, false);
-            if let Some(e) = e {
-                return Err(io::Error::other(e));
-            }
-            out.write_all(&b)?;
-            o += n as u64;
-        }
-        out.flush()
-    }
     pub(crate) fn byte(&self, o: u64) -> Option<u8> {
         (o < self.len).then(|| self.chunk(o, 1)[0])
     }
+    // độ dài đã đổi thì không ghi tại chỗ được, phải chép lại cả file (Job)
+    pub(crate) fn needs_rewrite(&self) -> bool {
+        !self.dels.r.is_empty() || !self.ins.is_empty()
+    }
+    // ghi đè tại chỗ; chỉ dùng khi !needs_rewrite()
     pub(crate) fn save(&mut self) {
-        if !self.dels.r.is_empty() || !self.ins.is_empty() {
-            return self.save_del();
-        }
         let Some(f) = &self.f else { return };
         // gộp các byte liền nhau thành một lần ghi
         let mut runs: Vec<(u64, Vec<u8>)> = vec![];
@@ -191,41 +178,30 @@ impl Tab {
             Err(e) => self.err = Some(e.to_string()),
         }
     }
-    // độ dài đã đổi nên không ghi tại chỗ được: ghi file tạm, đổi tên file gốc thành .bak, đưa file mới vào chỗ cũ
-    pub(crate) fn swap_bak(&self) -> io::Result<PathBuf> {
+    // tmp chứa nội dung mới: đổi tên file gốc thành .bak, đưa tmp vào chỗ cũ rồi mở lại
+    pub(crate) fn commit_save(&mut self, tmp: &Path) -> Result<(), String> {
         let mk = |s: &str| {
             let mut o = self.path.as_os_str().to_owned();
             o.push(s);
             PathBuf::from(o)
         };
-        let (tmp, mut bak, mut n) = (mk(".qdhex.tmp"), mk(".bak"), 0);
+        let (mut bak, mut n) = (mk(".bak"), 0);
         while bak.exists() {
             n += 1;
             bak = mk(&format!(".bak{n}")); // không ghi đè bản backup cũ
         }
-        let rm = |e: io::Error| {
-            let _ = std::fs::remove_file(&tmp);
-            e
-        };
-        self.write_to(&tmp).map_err(rm)?;
-        let _ = std::fs::metadata(&self.path).and_then(|m| std::fs::set_permissions(&tmp, m.permissions()));
-        std::fs::rename(&self.path, &bak).map_err(rm)?;
-        if let Err(e) = std::fs::rename(&tmp, &self.path) {
+        let fail = |e: io::Error| format!("Save failed: {e}");
+        let _ = std::fs::metadata(&self.path).and_then(|m| std::fs::set_permissions(tmp, m.permissions()));
+        std::fs::rename(&self.path, &bak).map_err(fail)?;
+        if let Err(e) = std::fs::rename(tmp, &self.path) {
             let _ = std::fs::rename(&bak, &self.path);
-            return Err(rm(e));
+            return Err(fail(e));
         }
-        Ok(bak)
-    }
-    pub(crate) fn save_del(&mut self) {
-        let bak = match self.swap_bak() {
-            Ok(b) => b,
-            Err(e) => return self.note = Some(format!("Save failed: {e}")),
-        };
         let (f, rw) = match OpenOptions::new().read(true).write(true).open(&self.path) {
             Ok(f) => (f, true),
             Err(_) => match File::open(&self.path) {
                 Ok(f) => (f, false),
-                Err(e) => return self.note = Some(format!("Saved, but reopen failed: {e}")),
+                Err(e) => return Err(format!("Saved, but reopen failed: {e}")),
             },
         };
         self.len = f.metadata().map_or(0, |m| m.len());
@@ -238,8 +214,9 @@ impl Tab {
         self.stale();
         (self.nib, self.sel, self.anc) = (None, self.sel.min(self.maxsel()), self.anc.min(self.maxsel()));
         self.info = bak.file_name().map(|n| format!("Backup: {}", n.to_string_lossy()));
+        Ok(())
     }
-    pub(crate) fn copy(&self) -> String {
+    pub(crate) fn copy(&mut self) -> String {
         if self.len == 0 {
             return String::new();
         }
@@ -247,7 +224,10 @@ impl Tab {
         if lo > hi {
             return String::new();
         }
-        let b = self.chunk(lo, (hi - lo + 1).min(1 << 20) as usize); // tối đa 1 MiB
+        if hi - lo >= 1 << 20 {
+            self.note = Some("Copied only the first 1 MiB of the selection".into());
+        }
+        let b = self.chunk(lo, (hi - lo + 1).min(1 << 20) as usize);
         if self.ascii {
             return dec_text(&b, self.enc); // cột text: copy nội dung thật theo encoding, không phải ô hiển thị
         }
