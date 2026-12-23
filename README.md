@@ -65,7 +65,7 @@ QDHex/
     ├── model/      
     │   ├── mod.rs             # Re-exports Tab, Op, Pat, etc. for concise imports
     │   ├── tab.rs             # Tab struct, open/save, read, jump, copy/paste
-    │   ├── edit.rs            # Dels, Op, Seg, Src, Loc + apply/undo/redo/relay/delete/paste_text
+    │   ├── edit.rs            # Dels, Op, Seg, Src, Loc + apply/undo/redo/relay/delete/paste_text/paste_write
     │   ├── find.rs            # Pat, FindRes, FindDlg + find_next/find_prev/find_all
     │   └── disk.rs            # Part, Drive, guess_ss, mbr_name, gpt_name
     │
