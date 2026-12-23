@@ -144,6 +144,16 @@ impl eframe::App for App {
                             ctx.copy_text(t.copy());
                         }
                     }
+                    if mi(ui, None, "Copy offset", "Ctrl+Shift+C") {
+                        if let Some(t) = self.tabs.get(self.cur) {
+                            ctx.copy_text(t.offset_text());
+                        }
+                    }
+                    if mi(ui, None, "Cut", "Ctrl+X") && self.cmp_on.is_none() {
+                        if let Some(s) = self.tabs.get_mut(self.cur).and_then(|t| t.cut()) {
+                            ctx.copy_text(s);
+                        }
+                    }
                     pst |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), if asc { "Paste text" } else { "Paste hex" }, "Ctrl+V");
                     pw |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), "Paste Write", "Ctrl+B");
                     del |= mi(ui, None, "Delete", "Del");

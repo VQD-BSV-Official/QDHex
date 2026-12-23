@@ -181,8 +181,19 @@ impl Tab {
                 self.delete(bs);
                 ui.ctx().request_repaint();
             }
-            if ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
-                ui.ctx().copy_text(self.copy());
+            // egui gửi Ctrl+Shift+C cũng là Event::Copy nên phân biệt bằng Shift
+            let (copy, cut, shift) = ui.input(|i| {
+                let has = |w: egui::Event| i.events.contains(&w);
+                (has(egui::Event::Copy), has(egui::Event::Cut), i.modifiers.shift)
+            });
+            if copy {
+                ui.ctx().copy_text(if shift { self.offset_text() } else { self.copy() });
+            }
+            if cut {
+                if let Some(s) = self.cut() {
+                    ui.ctx().copy_text(s);
+                    ui.ctx().request_repaint();
+                }
             }
             if self.ascii {
                 // gõ thẳng vào cột text: mỗi ký tự ghi một hoặc vài byte theo encoding đang chọn

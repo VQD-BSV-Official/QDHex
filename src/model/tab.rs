@@ -1,5 +1,5 @@
 use std::{collections::BTreeMap, fs::{File, OpenOptions}, io, path::{Path, PathBuf}};
-use crate::util::{FMT, dec_text, rd, wr};
+use crate::util::{FMT, dec_text, off, rd, wr};
 use crate::ui::dialogs::select_block::Blk;
 use super::{Dels, Op, Seg, Src, FindRes};
 
@@ -232,6 +232,30 @@ impl Tab {
             return dec_text(&b, self.enc); // cột text: copy nội dung thật theo encoding, không phải ô hiển thị
         }
         b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
+    }
+    // Cut (Ctrl+X): trả về nội dung để đưa vào clipboard rồi xóa; None = không cắt gì
+    pub(crate) fn cut(&mut self) -> Option<String> {
+        if !self.rw {
+            self.note = Some("Can't cut: read only".into());
+            return None;
+        }
+        let (lo, hi) = (self.sel.min(self.anc), self.sel.max(self.anc));
+        if lo >= self.len {
+            return None;
+        }
+        // copy() chỉ lấy 1 MiB đầu nên không được xóa nhiều hơn thế
+        if hi - lo >= 1 << 20 {
+            self.note = Some("Can't cut more than 1 MiB".into());
+            return None;
+        }
+        self.note = None;
+        let s = self.copy();
+        self.delete(false);
+        Some(s)
+    }
+    // Copy Offset: offset đầu vùng chọn theo "Offset format", dán được vào Go to
+    pub(crate) fn offset_text(&self) -> String {
+        format!("{}{}", FMT[self.fmt].2, off(self.sel.min(self.anc), self.fmt, 1))
     }
     pub(crate) fn jump(&mut self, s: &str) -> bool {
         let s = s.trim().replace('_', "").to_lowercase();
