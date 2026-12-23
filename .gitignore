@@ -4,3 +4,4 @@ private
 
 *.exe
 *.dll
+*.lock
