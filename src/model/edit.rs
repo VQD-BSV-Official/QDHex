@@ -89,19 +89,57 @@ pub(crate) enum Loc {
 }
 
 impl Tab {
-    // dán: cột hex nhận chuỗi hex, cột ASCII nhận text
-    pub(crate) fn paste_text(&mut self, s: &str) {
-        let bytes = if self.ascii {
+    // nội dung clipboard -> byte: cột hex nhận chuỗi hex, cột ASCII nhận text
+    fn clip_bytes(&mut self, s: &str) -> Option<Vec<u8>> {
+        Some(if self.ascii {
             enc_str(s, self.enc).0
         } else {
             match parse_hex(s) {
                 Some(b) => b,
                 None => {
                     self.note = Some("Clipboard is not valid hex".into());
-                    return;
+                    return None;
                 }
             }
-        };
+        })
+    }
+    // Paste Write (Ctrl+B): ghi đè từ con trỏ (hoặc đầu vùng chọn), phần dư nối vào cuối file
+    pub(crate) fn paste_write(&mut self, s: &str) {
+        let Some(mut bytes) = self.clip_bytes(s) else { return };
+        if bytes.is_empty() || !self.rw {
+            return;
+        }
+        let lo = self.sel.min(self.anc).min(self.len);
+        let n = bytes.len() as u64;
+        let over = n.min(self.len - lo) as usize;
+        let mut rest = bytes.split_off(over);
+        let mut note = None;
+        // ổ đĩa / phân vùng không đổi được độ dài
+        if !rest.is_empty() && (self.dev || self.base > 0) {
+            rest.clear();
+            note = Some("Paste Write stopped at the end of the disk".into());
+        }
+        let mut g = false; // gộp tất cả thành một lần Undo
+        for (k, &b) in bytes.iter().enumerate() {
+            g |= self.put_g(lo + k as u64, b, g);
+        }
+        if !rest.is_empty() {
+            let (a, idx) = self.ins_target(self.len);
+            let (inv, _) = self.apply(Op::InsAt(a, idx, rest));
+            self.undo.push((inv, g));
+            self.redo.clear();
+            self.info = None;
+            self.relen();
+        }
+        self.nib = None;
+        self.note = note;
+        self.sel = (lo + n).min(self.maxsel());
+        self.anc = self.sel;
+        self.reveal = true;
+    }
+    // dán chèn (Ctrl+V)
+    pub(crate) fn paste_text(&mut self, s: &str) {
+        let Some(bytes) = self.clip_bytes(s) else { return };
         if bytes.is_empty() || !self.rw {
             return;
         }

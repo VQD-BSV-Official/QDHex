@@ -52,7 +52,7 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let (mut open, mut save, mut sas, mut goto, mut cls, mut nw, mut exit) = (false, false, false, false, false, false, false);
-        let (mut ff, mut f3n, mut f3p, mut pst) = (false, false, false, false);
+        let (mut ff, mut f3n, mut f3p, mut pst, mut pw) = (false, false, false, false, false);
         let asc = self.tabs.get(self.cur).is_some_and(|t| t.ascii);
         let (mut sall, mut sblk, mut del) = (false, false, false);
         let (mut dsk, mut img) = (false, false);
@@ -85,6 +85,7 @@ impl eframe::App for App {
                 self.cmp_on = None;
             }
             if !kb {
+                pw = i.consume_key(Modifiers::COMMAND, Key::B); // Paste Write
                 // Ctrl+Shift+Z phải xét trước Ctrl+Z vì Shift thừa vẫn khớp
                 let redo = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y);
                 if let Some(t) = self.tabs.get_mut(self.cur) {
@@ -144,6 +145,7 @@ impl eframe::App for App {
                         }
                     }
                     pst |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), if asc { "Paste text" } else { "Paste hex" }, "Ctrl+V");
+                    pw |= mi(ui, Some(egui::include_image!("../../assets/icons/paste.svg")), "Paste Write", "Ctrl+B");
                     del |= mi(ui, None, "Delete", "Del");
                     msep(ui);
                     sall |= mi(ui, None, "Select all", "Ctrl+A");
@@ -402,10 +404,20 @@ impl eframe::App for App {
                 self.find_cmd(false, f3p);
             }
         }
-        if pst {
+        // Paste Write ghi đè dữ liệu nên bỏ qua khi đang xem Compare
+        pw &= cmp_k.is_none()
+            && self.closing.is_none()
+            && !self.quit_ask
+            && self.bpr_dlg.is_none()
+            && self.tabs.get(self.cur).is_some_and(|t| t.goto.is_none() && t.blk.is_none());
+        if pst || pw {
             let s = arboard::Clipboard::new().ok().and_then(|mut c| c.get_text().ok());
             if let (Some(s), Some(t)) = (s, self.tabs.get_mut(self.cur)) {
-                t.paste_text(&s);
+                if pw {
+                    t.paste_write(&s);
+                } else {
+                    t.paste_text(&s);
+                }
             }
         }
 
