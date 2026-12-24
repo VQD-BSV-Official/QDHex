@@ -4,7 +4,7 @@ version = "1.5.0"
 edition = "2021"
 
 [dependencies]
-eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11"] }
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "persistence"] }
 rfd = "0.15"
 arboard = "3"
 egui_extras = { version = "0.31", default-features = false, features = ["svg"] }
