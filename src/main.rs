@@ -10,9 +10,6 @@ use app::App;
 
 fn main() -> eframe::Result {
     let mut app = App::default();
-    for p in std::env::args_os().skip(1) {
-        app.add(p.into());
-    }
     eframe::run_native(
         "QDHex",
         eframe::NativeOptions {
@@ -34,6 +31,10 @@ fn main() -> eframe::Result {
                 app.cols = get("cols").filter(|&c| c < 3).unwrap_or(0);
                 app.hide_insp = s.get_string("hide_insp").is_some_and(|v| v == "true");
                 app.hide_ent = s.get_string("hide_ent").is_some_and(|v| v == "true");
+                app.recent = model::Recent::from_text(&s.get_string("recent").unwrap_or_default());
+            }
+            for p in std::env::args_os().skip(1) {
+                app.add(p.into());
             }
             cc.egui_ctx.set_theme(ui::THEMES[app.theme].1);
             ui::apply(&cc.egui_ctx);

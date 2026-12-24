@@ -1,5 +1,5 @@
 use std::{path::PathBuf};
-use crate::model::{Cmp, FindDlg, Job, JobKind, Tab};
+use crate::model::{Cmp, FindDlg, Job, JobKind, Recent, Tab};
 
 // việc làm tiếp khi Job lưu xong
 pub(crate) enum After {
@@ -15,6 +15,7 @@ pub(crate) struct App {
     pub(crate) after: Option<After>,
     pub(crate) exp: Option<crate::ui::dialogs::export::ExpDlg>,
     pub(crate) tabs: Vec<Tab>,
+    pub(crate) recent: Recent, // file đã mở gần đây
     pub(crate) cur: usize,
     pub(crate) fmt: usize, // dùng chung cho mọi tab
     pub(crate) enc: usize, // encoding cột text, dùng chung cho mọi tab
@@ -45,10 +46,17 @@ impl App {
         if let Some(i) = self.tabs.iter().position(|t| t.path == p) {
             self.cur = i;
             self.cmp_on = None;
+            self.recent.touch(&self.tabs[i].path);
             return;
         }
         match Tab::open(p) {
-            Ok(t) => {
+            Ok(mut t) => {
+                let off = self.recent.touch(&t.path);
+                if off > 0 {
+                    t.sel = off.min(t.maxsel());
+                    t.anc = t.sel;
+                    t.center = true;
+                }
                 self.err = None;
                 self.tabs.push(t);
                 self.cur = self.tabs.len() - 1;
@@ -112,6 +120,7 @@ impl App {
 
     pub(crate) fn reopen_as(&mut self, i: usize, p: PathBuf) -> Result<(), String> {
         let mut n = Tab::open(std::fs::canonicalize(&p).unwrap_or(p))?;
+        self.recent.touch(&n.path);
         let o = &mut self.tabs[i];
         n.sel = o.sel.min(n.len.saturating_sub(1));
         n.anc = n.sel;
@@ -154,7 +163,15 @@ impl App {
         (0..self.tabs.len()).all(|i| !self.tabs[i].dirty() || self.save_tab(i))
     }
 
+    // nhớ vị trí con trỏ; bỏ qua tab mới, ổ đĩa và disk image
+    pub(crate) fn remember(&mut self, i: usize) {
+        if let Some(t) = self.tabs.get(i).filter(|t| !t.untitled && !t.dev && t.ss == 0) {
+            self.recent.set_off(&t.path, t.sel);
+        }
+    }
+
     pub(crate) fn close(&mut self, i: usize) {
+        self.remember(i);
         self.tabs.remove(i);
         // tab so sánh dùng file vừa đóng thì bỏ; chỉ số các tab phía sau lùi một
         let old_on = self.cmp_on;

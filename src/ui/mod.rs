@@ -8,6 +8,7 @@ pub(crate) mod dialogs;
 pub(crate) mod compare;
 pub(crate) mod disk;
 pub(crate) mod entropy;
+mod recent;
 mod grid;
 mod widgets;
 
@@ -111,6 +112,10 @@ impl eframe::App for App {
         s.set_string("cols", self.cols.to_string());
         s.set_string("hide_insp", self.hide_insp.to_string());
         s.set_string("hide_ent", self.hide_ent.to_string());
+        for i in 0..self.tabs.len() {
+            self.remember(i);
+        }
+        s.set_string("recent", self.recent.to_text());
     }
 
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
@@ -190,6 +195,11 @@ impl eframe::App for App {
                     xp |= mi(ui, Some(egui::include_image!("../../assets/icons/export.svg")), "Export…", "Ctrl+Shift+E");
                     msep(ui);
                     cls |= mi(ui, Some(egui::include_image!("../../assets/icons/close.svg")), "Close tab", "Ctrl+W");
+                    msep(ui);
+                    msub(ui, "Recent", "", |ui| {
+                        menu_w(ui, 420.0);
+                        self.recent_list(ui);
+                    });
                     msep(ui);
                     exit |= mi(ui, Some(egui::include_image!("../../assets/icons/exit.svg")), "Exit", "Alt+F4");
                 });
@@ -962,9 +972,7 @@ impl eframe::App for App {
                     t.grid(ui, lock, self.bpr as u64, self.cols);
                     (self.fmt, self.enc) = (t.fmt, t.enc);
                 }
-                None => {
-                    ui.centered_and_justified(|ui| ui.label(RichText::new("Ctrl+N new file  ·  Ctrl+O open  ·  or drop files here").color(p.dim)));
-                }
+                None => self.empty_screen(ui),
             }
         });
 
