@@ -1,7 +1,16 @@
-use std::{collections::BTreeMap, fs::{File, OpenOptions}, io, path::{Path, PathBuf}};
+use std::{cell::RefCell, collections::BTreeMap, fs::{File, OpenOptions}, io, path::{Path, PathBuf}};
 use crate::util::{FMT, dec_text, off, rd, wr};
 use crate::ui::dialogs::select_block::Blk;
 use super::{Dels, Op, Seg, Src, FindRes};
+
+// lần copy gần nhất ở cột text: (text đã đưa ra clipboard, encoding, byte gốc)
+thread_local!(static CLIP: RefCell<(String, usize, Vec<u8>)> = Default::default());
+
+// byte gốc nếu clipboard hệ thống vẫn là nội dung app vừa copy (egui đổi CRLF thành LF khi dán)
+pub(crate) fn raw_clip(s: &str, enc: usize) -> Option<Vec<u8>> {
+    let lf = |s: &str| s.replace("\r\n", "\n");
+    CLIP.with_borrow(|c| (c.1 == enc && !c.2.is_empty() && lf(&c.0) == lf(s)).then(|| c.2.clone()))
+}
 
 #[derive(Default)]
 pub(crate) struct Tab {
@@ -229,7 +238,10 @@ impl Tab {
         }
         let b = self.chunk(lo, (hi - lo + 1).min(1 << 20) as usize);
         if self.ascii {
-            return dec_text(&b, self.enc); // cột text: copy nội dung thật theo encoding, không phải ô hiển thị
+            // clipboard Windows cắt chuỗi tại NUL
+            let s = dec_text(&b, self.enc).replace('\0', "\u{2400}");
+            CLIP.set((s.clone(), self.enc, b));
+            return s;
         }
         b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")
     }

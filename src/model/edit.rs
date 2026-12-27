@@ -1,5 +1,5 @@
-use crate::util::{enc_str, parse_hex};
-use super::Tab;
+use crate::util::{ENC, enc_str, parse_hex};
+use super::{Tab, tab::raw_clip};
 
 // các đoạn đã xóa, tính theo offset vật lý (file gốc), luôn sắp xếp và không chạm nhau
 #[derive(Default)]
@@ -91,17 +91,18 @@ pub(crate) enum Loc {
 impl Tab {
     // nội dung clipboard -> byte: cột hex nhận chuỗi hex, cột ASCII nhận text
     fn clip_bytes(&mut self, s: &str) -> Option<Vec<u8>> {
-        Some(if self.ascii {
-            enc_str(s, self.enc).0
+        let r = if self.ascii {
+            raw_clip(s, self.enc).map_or_else(
+                || match enc_str(s, self.enc) {
+                    (b, None) => Ok(b),
+                    (_, Some(c)) => Err(format!("{c:?} can't be encoded in {}", ENC[self.enc].1)),
+                },
+                Ok,
+            )
         } else {
-            match parse_hex(s) {
-                Some(b) => b,
-                None => {
-                    self.note = Some("Clipboard is not valid hex".into());
-                    return None;
-                }
-            }
-        })
+            parse_hex(s).or_else(|| raw_clip(s, self.enc)).ok_or_else(|| "Clipboard is not valid hex".into())
+        };
+        r.map_err(|e| self.note = Some(e)).ok()
     }
     // Paste Write (Ctrl+B): ghi đè từ con trỏ (hoặc đầu vùng chọn), phần dư nối vào cuối file
     pub(crate) fn paste_write(&mut self, s: &str) {

@@ -204,7 +204,7 @@ pub(crate) fn enc_char(c: char, e: usize, out: &mut Vec<u8>) -> bool {
             out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
             return true;
         }
-        0 if x < 0x80 || (0xA0..=0xFF).contains(&x) => Some(x as u8),
+        0 if x < 0x80 || matches!(x, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D | 0xA0..=0xFF) => Some(x as u8),
         0 => W1252.iter().position(|&k| k == c).map(|i| 0x80 + i as u8),
         2 | 3 if x < 0x80 => Some(x as u8),
         _ => tbl(e).iter().position(|&k| k == c && c != '\0').map(|i| if e == EBCDIC { i as u8 } else { 0x80 + i as u8 }),
