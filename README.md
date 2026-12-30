@@ -54,13 +54,13 @@ QDHex/
 
 ## 🤝 Contributing & Support
 
-Contributions are welcome!
-
-- Open an **Issue** to report bugs, suggest features or share feedback. Include steps to reproduce, expected behavior and error messages.
-- Submit a **Pull Request** with fixes, improvements or new features.
-
-If QDHex helps you, consider donating:
-
-<a href="https://www.paypal.com/paypalme/QDaiDev08">
-  <img src="https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Donate with PayPal">
-</a>
+> [!IMPORTANT]
+> Contributions are welcome!
+>
+> - Open an **Issue** to report bugs, suggest features or share feedback. Include steps to reproduce, expected behavior and error messages.
+> - Submit a **Pull Request** with fixes, improvements or new features.
+>
+>
+> <a href="https://www.paypal.com/paypalme/QDaiDev08">
+>   <img src="https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Donate with PayPal">
+> </a>
