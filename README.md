@@ -1,40 +1,15 @@
 ## ***Developed by Vũ Quang Đại / <QDai.Dev08@gmail.com>***
-> [!NOTE]
-**```Want to help improve **QDHex**? Contributions are welcome!```**
-> - Open an **Issue** to report bugs, suggest features, or share feedback.
-> - Submit a **Pull Request** with bug fixes, improvements, or new features.
-> - Include relevant details such as steps to reproduce the issue, expected behavior, and error messages.
 
-All contributions, suggestions, and feedback are greatly appreciated.
-Thank you for supporting **QDHex**!
-
-
----
-***If this project helps you, consider donating:***
-
-<p align="center">
-  <img src="https://vietqr.app/img?acc=0855169179&bank=MBBank&des=UngHoCode&holder=VU+QUANG+DAI&showinfo=true" alt="Viet QR" width="200">
-  <img src="https://github.com/user-attachments/assets/4dbc8764-1209-4233-87db-5cf78c9e8cf7" alt="PayPal Image" width="270"/> <br><br>
-  
-  <a href="https://www.paypal.com/paypalme/QDaiDev08">
-    <img src="https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="PayPal">
-  </a>
-</p>
-
-
-[![Rust](https://img.shields.io/badge/Rust-1.100-orange?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![egui](https://img.shields.io/badge/egui-GUI-blue?style=for-the-badge&logo=egui&logoColor=white)](https://github.com/emilk/egui)
-
-
----
 
 <p align="center">
   <img src="./docs/images/mockup.png">
 </p>
 
 
-
 ## Project Structure
+[![Rust](https://img.shields.io/badge/Rust-1.100-orange?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![egui](https://img.shields.io/badge/egui-GUI-blue?style=for-the-badge&logo=egui&logoColor=white)](https://github.com/emilk/egui)
+
 ```text
 QDHex/
 │
@@ -65,3 +40,30 @@ QDHex/
         └── disk.rs            # Disk dialogs (DiskDlg, SecDlg)
 
 ```
+
+
+
+> [!NOTE]
+**```Want to help improve **QDHex**? Contributions are welcome!```**
+> - Open an **Issue** to report bugs, suggest features, or share feedback.
+> - Submit a **Pull Request** with bug fixes, improvements, or new features.
+> - Include relevant details such as steps to reproduce the issue, expected behavior, and error messages.
+
+All contributions, suggestions, and feedback are greatly appreciated.
+Thank you for supporting **QDHex**!
+
+
+---
+***If this project helps you, consider donating:***
+
+<p align="center">
+  <img src="https://vietqr.app/img?acc=0855169179&bank=MBBank&des=UngHoCode&holder=VU+QUANG+DAI&showinfo=true" alt="Viet QR" width="200">
+  <img src="https://github.com/user-attachments/assets/4dbc8764-1209-4233-87db-5cf78c9e8cf7" alt="PayPal Image" width="270"/> <br><br>
+  
+  <a href="https://www.paypal.com/paypalme/QDaiDev08">
+    <img src="https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="PayPal">
+  </a>
+</p>
+
+
+
