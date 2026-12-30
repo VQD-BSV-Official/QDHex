@@ -42,17 +42,6 @@ QDHex/
 ```
 
 
-
-> [!NOTE]
-**```Want to help improve **QDHex**? Contributions are welcome!```**
-> - Open an **Issue** to report bugs, suggest features, or share feedback.
-> - Submit a **Pull Request** with bug fixes, improvements, or new features.
-> - Include relevant details such as steps to reproduce the issue, expected behavior, and error messages.
-
-All contributions, suggestions, and feedback are greatly appreciated.
-Thank you for supporting **QDHex**!
-
-
 ---
 ***If this project helps you, consider donating:***
 
@@ -67,3 +56,11 @@ Thank you for supporting **QDHex**!
 
 
 
+> [!NOTE]
+**```Want to help improve **QDHex**? Contributions are welcome!```**
+> - Open an **Issue** to report bugs, suggest features, or share feedback.
+> - Submit a **Pull Request** with bug fixes, improvements, or new features.
+> - Include relevant details such as steps to reproduce the issue, expected behavior, and error messages.
+
+All contributions, suggestions, and feedback are greatly appreciated.
+Thank you for supporting **QDHex**!
