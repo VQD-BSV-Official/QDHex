@@ -1,12 +1,4 @@
 ## ***Developed by Vũ Quang Đại / <QDai.Dev08@gmail.com>***
- > [!IMPORTANT]
-> This software was built by me, at no cost and without outside support. Please respect the effort behind it.
-> **Do not copy the code and pass it off as your own**, e.g. by replacing **Author & Developed by: Vu Quang Dai** with your name. It is open source and you may modify it, but credit is required.
-> - ✍️ ~99% hand-written; the remaining ~1% used AI only to simplify the code
-> -  ⏱️ Many mistakes and countless hours went into getting it right
-> - 🎯 Planned to continue up to **v2.0.0**, then stop (limited funding, research is time-consuming)
-
----
 > [!NOTE]
 **```Want to help improve **QDHex**? Contributions are welcome!```**
 > - Open an **Issue** to report bugs, suggest features, or share feedback.
@@ -35,10 +27,6 @@ Thank you for supporting **QDHex**!
 
 
 ---
-<p align="center">
-  <img src="./assets/logo/qdhex-transparent.png" width="79">
-  <img src="./assets/logo/qdhex2-transparent.png" width="79">
-</p>
 
 <p align="center">
   <img src="./docs/images/mockup.png">
