@@ -1,6 +1,4 @@
-<h1 align="center">QDHex</h1>
-
-<p align="center">A hex editor written in Rust with egui.</p>
+<h1 align="center">QDHex - Hex Editor</h1>
 
 <p align="center">
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.100-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.100"></a>
@@ -12,16 +10,7 @@
   <img src="./docs/images/mockup.png" alt="mockup">
 </p>
 
-## Features
-
-- Multiple tabs, with Save As and Save All
-- Editing with undo/redo, delete, copy and paste (insert or overwrite)
-- Find next, find previous and find all
-- Select Block and jump-to-position
-- Data inspection, number parsing and text encoding
-- Disk and sector dialogs with MBR/GPT partition names
-
-## Getting Started
+## Build
 
 With a recent [Rust toolchain](https://rustup.rs/) installed, run this in the project folder:
 
