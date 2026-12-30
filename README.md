@@ -1,4 +1,7 @@
 <h1 align="center">QDHex - Hex Editor</h1>
+<p align="center">
+  <em>A hex editor for files and disks, built with Rust and egui.</em>
+</p>
 
 <p align="center">
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.100-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.100"></a>
@@ -10,7 +13,7 @@
   <img src="./docs/images/mockup.png" alt="mockup">
 </p>
 
-## Build
+## 🚀 Build
 
 With a recent [Rust toolchain](https://rustup.rs/) installed, run this in the project folder:
 
@@ -49,7 +52,7 @@ QDHex/
 ```
 </details>
 
-## Contributing & Support
+## 🤝 Contributing & Support
 
 Contributions are welcome!
 
