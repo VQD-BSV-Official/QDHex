@@ -366,6 +366,7 @@ impl Tab {
     // offset dịch chuyển nên kết quả Find cũ không còn đúng
     pub(crate) fn stale(&mut self) {
         self.finds.clear();
+        self.marks.clear(); // TODO: dịch offset thay vì xoá
         (self.fcur, self.last_hit) = (0, None);
     }
     // xóa thật: vùng chọn, hoặc 1 byte tại con trỏ (back: byte đứng trước con trỏ)

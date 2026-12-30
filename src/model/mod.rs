@@ -4,6 +4,7 @@ pub(crate) mod disk;
 mod edit;
 mod find;
 mod job;
+mod mark;
 mod recent;
 mod tab;
 

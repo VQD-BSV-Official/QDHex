@@ -48,6 +48,7 @@ pub(crate) struct Tab {
     pub(crate) note: Option<String>,
     pub(crate) finds: Vec<FindRes>,
     pub(crate) fcur: usize,
+    pub(crate) marks: Vec<(u64, u64)>, // bookmark [a, b], xếp theo a
     pub(crate) last_hit: Option<u64>,
     pub(crate) nib: Option<u32>,
     pub(crate) goto: Option<String>,

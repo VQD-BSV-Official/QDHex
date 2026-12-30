@@ -128,6 +128,7 @@ impl eframe::App for App {
         let asc = self.tabs.get(self.cur).is_some_and(|t| t.ascii);
         let (mut sall, mut sblk, mut del) = (false, false, false);
         let (mut dsk, mut img) = (false, false);
+        let (mut mk, mut mstep) = (false, None);
         let mut cmp_open = false;
         let mut xp = false;
         self.job_step(ctx);
@@ -157,6 +158,12 @@ impl eframe::App for App {
                 self.cmp_on = None;
             }
             if !kb {
+                mk = i.consume_key(Modifiers::COMMAND, Key::D);
+                if i.consume_key(Modifiers::SHIFT, Key::F2) {
+                    mstep = Some(true);
+                } else if i.consume_key(Modifiers::NONE, Key::F2) {
+                    mstep = Some(false);
+                }
                 pw = i.consume_key(Modifiers::COMMAND, Key::B); // Paste Write
                 // Ctrl+Shift+Z phải xét trước Ctrl+Z vì Shift thừa vẫn khớp
                 let redo = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y);
@@ -243,6 +250,11 @@ impl eframe::App for App {
                     ff |= mi(ui, Some(egui::include_image!("../../assets/icons/find.svg")), "Find…", "Ctrl+F");
                     f3n |= mi(ui, None, "Find next", "F3");
                     f3p |= mi(ui, None, "Find previous", "Shift+F3");
+                    msep(ui);
+                    mk |= mi(ui, None, "Toggle bookmark", "Ctrl+D");
+                    if mi(ui, None, "Next bookmark", "F2") {
+                        mstep = Some(false);
+                    }
                     msep(ui);
                     goto |= mi(ui, Some(egui::include_image!("../../assets/icons/goto.svg")), "Go to", "Ctrl+G");
                 });
@@ -522,6 +534,33 @@ impl eframe::App for App {
                 } else {
                     t.paste_text(&s);
                 }
+            }
+        }
+
+        if let Some(t) = self.tabs.get_mut(self.cur).filter(|_| cmp_k.is_none()) {
+            if mk {
+                t.toggle_mark();
+            }
+            if let Some(up) = mstep {
+                t.next_mark(up);
+            }
+            if !t.marks.is_empty() {
+                let fr = Frame::new().fill(p.bg).inner_margin(Margin::symmetric(12, 8));
+                egui::TopBottomPanel::bottom("marks").exact_height(140.0).frame(fr).show(ctx, |ui| {
+                    ui.strong("Bookmarks");
+                    let mut go = None;
+                    egui::ScrollArea::vertical().max_height(110.0).auto_shrink([false, true]).show(ui, |ui| {
+                        for &(a, b) in &t.marks {
+                            let on = t.sel.min(t.anc) == a;
+                            if ui.selectable_label(on, format!("0x{a:08X}  –  0x{b:08X}   ({} B)", b - a + 1)).clicked() {
+                                go = Some((a, b));
+                            }
+                        }
+                    });
+                    if let Some((a, b)) = go {
+                        t.goto_mark(a, b);
+                    }
+                });
             }
         }
 

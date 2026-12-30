@@ -376,6 +376,15 @@ impl Tab {
                 let hrect = Rect::from_min_size(pos2(hxp - cw * 0.25, y + 1.0), Vec2::new(2.5 * cw, RH - 2.0));
                 let arect = Rect::from_min_size(pos2(axp, y + 1.0), Vec2::new(cw, RH - 2.0));
                 let insel = (lo..=hi).contains(&i);
+                if let Some(j) = self.marks.iter().position(|m| (m.0..=m.1).contains(&i)) {
+                    const C: [[u8; 3]; 5] = [[232, 161, 0], [34, 160, 107], [196, 69, 155], [123, 97, 255], [224, 83, 61]];
+                    let [r, g, b] = C[j % 5];
+                    for (show, rc) in [(show_hex, hrect), (show_txt, arect)] {
+                        if show {
+                            pt.rect_filled(rc, 0.0, egui::Color32::from_rgb(r, g, b).gamma_multiply(0.4));
+                        }
+                    }
+                }
                 if md && show_hex {
                     pt.rect_filled(hrect, 4.0, pl.amber.gamma_multiply(0.14));
                 }
