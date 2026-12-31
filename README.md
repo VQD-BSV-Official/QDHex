@@ -1,6 +1,9 @@
+<p align="center">
+  <img src="./assets/source/qdhex-mark.png" width="79">
+</p>
 <h1 align="center">QDHex - Hex Editor</h1>
 <p align="center">
-  <em>A hex editor for files and disks, built with Rust and egui.</em>
+  <em>A hex editor for files and disks</em>
 </p>
 
 <p align="center">
@@ -14,15 +17,14 @@
 </p>
 
 ## 🚀 Build
-
 With a recent [Rust toolchain](https://rustup.rs/) installed, run this in the project folder:
 
 ```bash
 cargo run --release
 ```
 
+---
 ## Project Structure
-
 Click a section to expand it.
 
 <details>
@@ -200,11 +202,10 @@ QDHex/
 ## 🤝 Contributing & Support
 
 > [!IMPORTANT]
-> Contributions are welcome!
->
 > - Open an **Issue** to report bugs, suggest features or share feedback. Include steps to reproduce, expected behavior and error messages.
 > - Submit a **Pull Request** with fixes, improvements or new features.
 >
+> ***If this project helps you, consider donating***
 >
 > <a href="https://www.paypal.com/paypalme/QDaiDev08">
 >   <img src="https://img.shields.io/badge/Donate-PayPal-00457C?style=for-the-badge&logo=paypal&logoColor=white" alt="Donate with PayPal">
